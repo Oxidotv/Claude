@@ -66,6 +66,10 @@ del proceso y el registro de las decisiones tomadas.
 - **Kit de color (perfil OXIDO):** reunir el pipeline de color, los output transforms,
   el LMT (CLF), los CDL, el AMF, la ficha del display de referencia y los fotogramas de
   referencia. Sin este kit no se construye el paquete. Ver `diseno-modulo-cpp.md` §9.
+- **Sonido (perfil OXIDO):** recibir printmaster, stems DME, M&E, diálogo y, si existen,
+  Atmos (ADM BWF), doblajes, audiodescripción y sonido directo, según la *OXIDO Sound
+  Delivery Spec*. Rocky ejecuta `audio_qc` (formato, duración/TC, loudness, suma de stems,
+  M&E sin diálogo). Ver `protocolo-sonido.md`.
 - **Salida:** rutas de cada fuente registradas en ArGON, con su tipo de subpaquete.
 
 ### Paso 2 · Metadatos descriptivos (ArGON)
@@ -162,6 +166,7 @@ del proceso y el registro de las decisiones tomadas.
 | D5 | 2026-11-28 | Almacenamiento: **QNAP** como zona de trabajo y **2× LTO‑9 LTFS** como preservación | Regla 3‑2‑1, coste por TB y longevidad |
 | D6 | 2026-11-28 | Validación externa (socio en USA) **opcional** | La norma no la exige; aporta confianza y una copia fuera del edificio |
 | D8 | 2026-11-28 | Incluir un **kit de reconstrucción de color** (ACES/AMF/CLF/CDL, display de referencia, fotogramas de referencia) como regla del Perfil OXIDO | Tomado de ADSM: que el color aprobado se pueda reconstruir a futuro |
+| D9 | 2026-11-28 | **Protocolo de sonido**: BWF 48/24, printmaster + DME + M&E obligatorios, kit de reconstrucción sonora, ADM BWF para inmersivo y QC automático | Equilibrar el rigor de imagen y sonido; el M&E y los stems permiten doblajes y remezclas futuras |
 | D7 | pendiente | Comprar EN 17650, CEN/TR 17862 y EN 15744 | Hacen falta para la tabla de mapeo de metadatos |
 
 ## 8. ¿Versión propia o norma europea? (análisis de D1)
@@ -244,5 +249,6 @@ inventario de producción previo a la preservación) y siempre **exportable** al
 - [ ] Definir el acuerdo con el socio de USA: validación remota y/o custodia de la cinta B.
 - [ ] Redactar el "Perfil OXIDO" v0.1 (primera regla: kit de color, D8).
 - [ ] Entidad `ColorPipeline` en ArGON y trabajo `color_refs` en Rocky.
+- [ ] Entidad `SoundDeliverable`, trabajo `audio_qc` y "OXIDO Sound Delivery Spec" (D9).
 - [ ] Seguir el GitLab `cst-cpp`, donde está anunciada una herramienta todo en uno y un
       registro de metadatos.
