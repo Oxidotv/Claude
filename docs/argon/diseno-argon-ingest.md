@@ -125,9 +125,9 @@ del constructor. La app de Mac y el servicio de Rocky viven fuera de Base44.
 
 | Fase | Qué | Dónde |
 |---|---|---|
-| 1 | Estructura de carpetas + `MANIFEST.json` + servicio ingest básico (recibir, verificar, ordenar) | Rocky |
+| 1 | ✅ Estructura de carpetas + `MANIFEST.json` + servicio ingest (recibir, verificar, ordenar, bandeja Media Shuttle, rescan, fixity) — `rocky-ingest/`, probado con tusd real | Rocky |
 | 2 | App macOS v1: abrir proyecto, arrastrar, enviar, packing list | Mac (repo propio) |
-| 3 | Entidad `ProjectFile` + funciones `ingest*` + vista Packing list | ArGON (edición directa) |
+| 3 | ✅ Entidad `ProjectFile` + funciones `ingestProjects`, `ingestManifest`, `ingestReport` + pestaña **Files** (packing list) — hecho en ArGON el 2026-11-28, con punto de restauración | ArGON (edición directa) |
 | 4 | Migrar SRT y cue sheets PDF a "archivo en Rocky"; autocompletar rutas; guardar originales de los importadores | ArGON (edición directa) |
 | 5 | Conectar el packing list con `audio_qc`, `picture_qc`, `ancillary_qc` y con el CPP | ArGON + Rocky |
 
