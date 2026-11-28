@@ -1,0 +1,235 @@
+import hashlib
+import http.client
+import json
+import os
+import shutil
+import tempfile
+import threading
+import time
+import unittest
+from http.server import ThreadingHTTPServer
+
+from argon_ingest.api import make_handler
+from argon_ingest.config import Config
+from argon_ingest.processor import Ingest, IngestError
+from argon_ingest.storage import normalize_name
+
+SLOTS = [
+    {"id": "picture_proxy", "folder": "01-PICTURE/PROXY", "multiple": False},
+    {"id": "sound_dialogue", "folder": "03-SOUND/DIALOGUE", "multiple": False},
+    {"id": "sound_printmaster", "folder": "03-SOUND/PRINTMASTER", "multiple": True},
+    {"id": "subs", "folder": "04-SUBS", "multiple": True, "per_language": True},
+    {"id": "docs_edl", "folder": "05-DOCS/EDL", "multiple": True},
+]
+
+
+class FakeArgon:
+    def __init__(self):
+        self.reports = []
+
+    def projects(self):
+        return [{"id": "p1", "title": "35 días", "server_folder": "35DIAS", "versions": []}]
+
+    def manifest(self, project_id):
+        return {"ok": True, "project": {"id": project_id}, "slots": [dict(slot, files=[]) for slot in SLOTS]}
+
+    def report(self, project_id, files):
+        self.reports.append((project_id, files))
+        return [{"ok": True}]
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.config = Config(media_root=self.root, ingest_token="secret", inbox_settle_seconds=0)
+        self.argon = FakeArgon()
+        self.ingest = Ingest(self.config, self.argon)
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+        shutil.rmtree(self.tmp)
+
+    def upload(self, name, data):
+        path = os.path.join(self.tmp, f"upload-{time.time_ns()}")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+
+class NamingTests(unittest.TestCase):
+    def test_normalize_removes_spaces_and_underscores(self):
+        self.assertEqual(normalize_name("35 DIAS_PROXY final.MOV"), "35-DIAS-PROXY-final.mov")
+        self.assertEqual(normalize_name("../../etc/passwd"), "passwd")
+        self.assertEqual(normalize_name("ñandú (v2).srt"), "and-v2.srt")
+
+
+class ReceiveTests(Base):
+    def test_receive_places_file_and_reports(self):
+        data = b"proxy-bytes"
+        record = self.ingest.receive("p1", "picture_proxy", self.upload("x", data), "35DIAS PROXY.mov",
+                                     sha(data), uploaded_by="op@oxido.tv")
+        self.assertEqual(record["rel_path"], "01-PICTURE/PROXY/35DIAS-PROXY.mov")
+        self.assertTrue(os.path.exists(os.path.join(self.root, "35DIAS", record["rel_path"])))
+        self.assertTrue(record["abs_path"].endswith("/35DIAS/01-PICTURE/PROXY/35DIAS-PROXY.mov"))
+        self.assertEqual(self.argon.reports[0][1][0]["sha256"], sha(data))
+        manifest = json.load(open(os.path.join(self.root, "35DIAS", "MANIFEST.json")))
+        self.assertIn(record["rel_path"], manifest["files"])
+
+    def test_hash_mismatch_is_quarantined(self):
+        with self.assertRaises(IngestError) as ctx:
+            self.ingest.receive("p1", "picture_proxy", self.upload("x", b"abc"), "a.mov", sha(b"other"))
+        self.assertEqual(ctx.exception.status, 422)
+        rejected = os.path.join(self.root, "35DIAS", "00-INBOX", "_rejected")
+        self.assertEqual(len(os.listdir(rejected)), 1)
+        self.assertEqual(self.argon.reports, [])
+
+    def test_subtitles_go_to_language_folder(self):
+        data = b"1\n00:00:01,000 --> 00:00:02,000\nHola\n"
+        record = self.ingest.receive("p1", "subs", self.upload("s", data), "MIPELI_es.srt", sha(data), language="es-MX")
+        self.assertEqual(record["rel_path"], "04-SUBS/es-MX/MIPELI-es.srt")
+        self.assertEqual(record["language"], "es-MX")
+
+    def test_same_content_is_not_duplicated_and_new_content_gets_version(self):
+        self.ingest.receive("p1", "docs_edl", self.upload("a", b"v1"), "cut.edl", sha(b"v1"))
+        again = self.ingest.receive("p1", "docs_edl", self.upload("b", b"v1"), "cut.edl", sha(b"v1"))
+        changed = self.ingest.receive("p1", "docs_edl", self.upload("c", b"v2"), "cut.edl", sha(b"v2"))
+        self.assertEqual(again["rel_path"], "05-DOCS/EDL/cut.edl")
+        self.assertEqual(changed["rel_path"], "05-DOCS/EDL/cut-v2.edl")
+
+    def test_unknown_slot(self):
+        with self.assertRaises(IngestError):
+            self.ingest.receive("p1", "nope", self.upload("x", b"x"), "a.txt")
+
+
+class InboxTests(Base):
+    def make_delivery(self, files, checksums=True):
+        base = os.path.join(self.root, "35DIAS", "00-INBOX", "MIPELI-THEATRICAL")
+        lines = []
+        for rel, data in files.items():
+            path = os.path.join(base, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as handle:
+                handle.write(data)
+            lines.append(f"{sha(data)}  {rel}")
+        if checksums:
+            with open(os.path.join(base, "CHECKSUMS.sha256"), "w") as handle:
+                handle.write("\n".join(lines) + "\n")
+        return base
+
+    def test_complete_delivery_is_classified_and_archived(self):
+        self.make_delivery({
+            "01-PRINTMASTER/MIPELI-THEATRICAL-esMX-PM-51-L.wav": b"L",
+            "01-SUBTITLES/es-MX/MIPELI-THEATRICAL-esMX-SUB.ttml": b"<tt/>",
+        })
+        result = self.ingest.process_inbox("p1", now=time.time() + 10)
+        self.assertEqual(result[0]["received"], 2)
+        self.assertEqual(result[0]["pending"], [])
+        project = os.path.join(self.root, "35DIAS")
+        self.assertTrue(os.path.exists(os.path.join(project, "03-SOUND/PRINTMASTER/MIPELI-THEATRICAL-esMX-PM-51-L.wav")))
+        self.assertTrue(os.path.exists(os.path.join(project, "04-SUBS/es-MX/MIPELI-THEATRICAL-esMX-SUB.ttml")))
+        self.assertEqual(len(os.listdir(os.path.join(project, "00-INBOX", "_done"))), 1)
+        self.assertEqual(self.argon.reports[0][1][0]["source"], "media_shuttle")
+
+    def test_unknown_folder_and_missing_checksum_stay_pending(self):
+        base = self.make_delivery({"10-SESSION/mix.ptx": b"session", "01-PRINTMASTER/a.wav": b"a"})
+        with open(os.path.join(base, "01-PRINTMASTER", "b.wav"), "wb") as handle:
+            handle.write(b"not listed")
+        result = self.ingest.process_inbox("p1", now=time.time() + 10)
+        reasons = sorted(item["reason"] for item in result[0]["pending"])
+        self.assertEqual(reasons, ["no slot for this folder", "not listed in CHECKSUMS.sha256"])
+        self.assertTrue(os.path.isdir(base))  # la entrega queda en la bandeja hasta resolverla
+        manifest = json.load(open(os.path.join(self.root, "35DIAS", "MANIFEST.json")))
+        self.assertEqual(len(manifest["inbox_pending"]), 2)
+
+    def test_delivery_still_arriving_is_skipped(self):
+        self.make_delivery({"01-PRINTMASTER/a.wav": b"a"})
+        self.config.inbox_settle_seconds = 3600
+        self.assertEqual(self.ingest.process_inbox("p1"), [])
+
+
+class RescanVerifyTests(Base):
+    def test_rescan_registers_manual_copies_and_verify_detects_changes(self):
+        folder = os.path.join(self.root, "35DIAS", "03-SOUND", "DIALOGUE")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "DIALOGUE.wav"), "wb") as handle:
+            handle.write(b"dialogue")
+        found = self.ingest.rescan("p1")
+        self.assertEqual(found[0]["source"], "manual")
+        self.assertEqual(self.ingest.rescan("p1"), [])  # ya registrado
+        with open(os.path.join(folder, "DIALOGUE.wav"), "wb") as handle:
+            handle.write(b"tampered")
+        problems = self.ingest.verify("p1")
+        self.assertEqual(problems[0]["status"], "rejected")
+
+
+class InitTests(Base):
+    def test_init_creates_slot_folders(self):
+        created = self.ingest.init("p1")
+        self.assertIn("04-SUBS", created)
+        self.assertTrue(os.path.isdir(os.path.join(self.root, "35DIAS", "00-INBOX")))
+        self.assertEqual(self.ingest.init("p1"), [])
+
+
+class ApiTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.ingest, self.config))
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.port = self.server.server_address[1]
+
+    def tearDown(self):
+        self.server.shutdown()
+        super().tearDown()
+
+    def request(self, method, path, body=None, token="secret"):
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        conn.request(method, path, json.dumps(body) if body is not None else None, headers)
+        response = conn.getresponse()
+        return response.status, json.loads(response.read())
+
+    def test_projects_requires_token(self):
+        self.assertEqual(self.request("GET", "/api/projects", token="")[0], 401)
+        self.assertEqual(self.request("GET", "/api/projects", token="wrong")[0], 401)
+        status, body = self.request("GET", "/api/projects")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["projects"][0]["server_folder"], "35DIAS")
+
+    def test_manifest(self):
+        status, body = self.request("GET", "/api/projects/p1/manifest")
+        self.assertEqual(status, 200)
+        self.assertIn("inbox_pending", body)
+
+    def hook(self, kind, meta, auth="Bearer secret", path=""):
+        event = {"Upload": {"ID": "u1", "MetaData": meta, "Storage": {"Path": path}},
+                 "HTTPRequest": {"Header": {"Authorization": [auth]}}}
+        return self.request("POST", "/hooks/tusd", {"Type": kind, "Event": event}, token="")[1]
+
+    def test_tusd_pre_create_validates(self):
+        meta = {"project_id": "p1", "slot": "picture_proxy", "filename": "a.mov", "sha256": "a" * 64, "operator": "op"}
+        self.assertEqual(self.hook("pre-create", meta), {})
+        self.assertTrue(self.hook("pre-create", meta, auth="Bearer bad")["RejectUpload"])
+        self.assertTrue(self.hook("pre-create", {**meta, "slot": "nope"})["RejectUpload"])
+        self.assertTrue(self.hook("pre-create", {**meta, "sha256": "xyz"})["RejectUpload"])
+
+    def test_tusd_post_finish_ingests(self):
+        data = b"wav-data"
+        path = self.upload("u1", data)
+        open(path + ".info", "w").close()
+        meta = {"project_id": "p1", "slot": "sound_dialogue", "filename": "DIALOGUE.wav",
+                "sha256": sha(data), "operator": "op@oxido.tv"}
+        self.hook("post-finish", meta, path=path)
+        self.assertTrue(os.path.exists(os.path.join(self.root, "35DIAS", "03-SOUND/DIALOGUE/DIALOGUE.wav")))
+        self.assertFalse(os.path.exists(path + ".info"))
+        self.assertEqual(self.argon.reports[0][1][0]["uploaded_by"], "op@oxido.tv")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,17 @@
+[Unit]
+Description=ArGON Ingest (API local + bandeja de Media Shuttle)
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=argon
+Group=argon
+EnvironmentFile=/etc/argon-ingest.env
+WorkingDirectory=/opt/argon-ingest
+ExecStart=/usr/bin/python3 -m argon_ingest serve
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

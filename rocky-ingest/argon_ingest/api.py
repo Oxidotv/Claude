@@ -1,0 +1,155 @@
+"""API local de Rocky para la app de Mac (ArGON Ingest) y receptor de hooks de tusd.
+
+Rutas:
+  GET  /health                          sin autenticación
+  GET  /api/projects                    Authorization: Bearer <ARGON_INGEST_TOKEN>
+  GET  /api/projects/<id>/manifest      Authorization: Bearer <ARGON_INGEST_TOKEN>
+  POST /hooks/tusd                      solo desde localhost (tusd corre en la misma máquina)
+
+Las subidas en sí van a tusd (protocolo tus, reanudable). Metadatos que manda la app:
+  project_id, slot, filename, sha256, language?, version_id?, operator
+"""
+
+import hmac
+import json
+import logging
+import os
+import re
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from .argon import ArgonError
+from .processor import IngestError
+from .storage import StorageError
+
+log = logging.getLogger("argon_ingest")
+SHA = re.compile(r"^[a-f0-9]{64}$")
+
+
+def _header(event, name):
+    headers = (event.get("HTTPRequest") or {}).get("Header") or {}
+    for key, value in headers.items():
+        if key.lower() == name.lower():
+            return value[0] if isinstance(value, list) and value else (value or "")
+    return ""
+
+
+def make_handler(ingest, config):
+    def authorized(auth_header):
+        token = config.ingest_token
+        if not token:
+            return False
+        given = auth_header[7:] if auth_header.startswith("Bearer ") else ""
+        return hmac.compare_digest(given.encode(), token.encode())
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "argon-ingest/0.1"
+
+        def log_message(self, fmt, *args):  # al log del servicio, no a stderr
+            log.info("%s %s", self.address_string(), fmt % args)
+
+        def _json(self, status, body):
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _body(self):
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 10 * 1024 * 1024:
+                raise IngestError(413, "Body too large")
+            raw = self.rfile.read(length) if length else b"{}"
+            return json.loads(raw.decode("utf-8") or "{}")
+
+        # ---------- GET ----------
+        def do_GET(self):  # noqa: N802
+            try:
+                if self.path == "/health":
+                    return self._json(200, {"ok": True})
+                if not authorized(self.headers.get("Authorization", "")):
+                    return self._json(401, {"ok": False, "error": "Invalid ingest token"})
+                if self.path == "/api/projects":
+                    projects = list(ingest.projects(refresh=True).values())
+                    return self._json(200, {"ok": True, "projects": projects})
+                match = re.fullmatch(r"/api/projects/([A-Za-z0-9]{1,64})/manifest", self.path)
+                if match:
+                    return self._json(200, {"ok": True, **ingest.manifest(match.group(1))})
+                return self._json(404, {"ok": False, "error": "Not found"})
+            except IngestError as error:
+                return self._json(error.status, {"ok": False, "error": str(error)})
+            except ArgonError as error:
+                return self._json(502, {"ok": False, "error": str(error)})
+            except Exception as error:  # noqa: BLE001
+                log.exception("GET %s failed", self.path)
+                return self._json(500, {"ok": False, "error": str(error)})
+
+        # ---------- POST: hooks de tusd ----------
+        def do_POST(self):  # noqa: N802
+            if self.path != "/hooks/tusd":
+                return self._json(404, {"ok": False, "error": "Not found"})
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json(403, {"ok": False, "error": "Hooks are local only"})
+            try:
+                hook = self._body()
+            except (ValueError, IngestError):
+                return self._json(400, {"ok": False, "error": "Invalid hook body"})
+            kind = hook.get("Type", "")
+            event = hook.get("Event") or {}
+            upload = event.get("Upload") or {}
+            meta = upload.get("MetaData") or {}
+
+            if kind == "pre-create":
+                return self._json(200, self._pre_create(event, meta))
+            if kind == "post-finish":
+                return self._json(200, self._post_finish(upload, meta))
+            return self._json(200, {})
+
+        def _reject(self, status, message):
+            return {"RejectUpload": True, "HTTPResponse": {"StatusCode": status, "Body": json.dumps({"ok": False, "error": message})}}
+
+        def _pre_create(self, event, meta):
+            if not authorized(_header(event, "Authorization")):
+                return self._reject(401, "Invalid ingest token")
+            for field in ("project_id", "slot", "filename", "sha256", "operator"):
+                if not (meta.get(field) or "").strip():
+                    return self._reject(400, f"Missing metadata: {field}")
+            if not SHA.match(meta["sha256"].strip().lower()):
+                return self._reject(400, "sha256 must be 64 hex characters")
+            try:
+                ingest.store(meta["project_id"]).ensure()
+                if meta["slot"] not in ingest.slots(meta["project_id"]):
+                    return self._reject(400, f"Unknown slot {meta['slot']}")
+            except IngestError as error:
+                return self._reject(error.status, str(error))
+            except (ArgonError, StorageError) as error:
+                return self._reject(502, str(error))
+            return {}
+
+        def _post_finish(self, upload, meta):
+            path = (upload.get("Storage") or {}).get("Path", "")
+            if not path or not os.path.exists(path):
+                log.error("tusd upload %s has no file on disk", upload.get("ID"))
+                return {}
+            try:
+                ingest.receive(
+                    meta.get("project_id", ""), meta.get("slot", ""), path, meta.get("filename", "file"),
+                    expected_sha256=meta.get("sha256", ""), language=meta.get("language", ""),
+                    version_id=meta.get("version_id", ""), uploaded_by=meta.get("operator", ""),
+                    source="lan_app",
+                )
+            except (IngestError, StorageError, ArgonError) as error:
+                log.error("upload %s (%s) not ingested: %s", upload.get("ID"), meta.get("filename"), error)
+            finally:
+                info = path + ".info"
+                if os.path.exists(info):
+                    os.remove(info)
+            return {}
+
+    return Handler
+
+
+def serve(ingest, config):
+    server = ThreadingHTTPServer((config.listen_host, config.listen_port), make_handler(ingest, config))
+    log.info("argon-ingest listening on %s:%s", config.listen_host, config.listen_port)
+    server.serve_forever()

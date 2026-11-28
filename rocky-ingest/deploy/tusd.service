@@ -1,0 +1,22 @@
+[Unit]
+Description=tusd (subidas reanudables de ArGON Ingest)
+After=argon-ingest.service
+Requires=argon-ingest.service
+
+[Service]
+Type=simple
+User=argon
+Group=argon
+# La carpeta temporal debe estar en el MISMO volumen que /mnt/media para que mover sea instantáneo.
+ExecStart=/usr/local/bin/tusd \
+  -host 127.0.0.1 -port 8080 -base-path /files/ \
+  -upload-dir /mnt/media/.tus-uploads \
+  -behind-proxy \
+  -hooks-http http://127.0.0.1:8790/hooks/tusd \
+  -hooks-enabled-events pre-create,post-finish \
+  -hooks-http-forward-headers Authorization
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
