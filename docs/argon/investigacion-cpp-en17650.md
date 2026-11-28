@@ -1,14 +1,82 @@
-# Argon · Investigación: CaPPuChIno = Cinema Preservation Package (EN 17650)
+# Argon · Investigación: CaPPuSChIno y el Cinema Preservation Package (EN 17650)
 
 *Fecha: 2026-11-28 · Estado: borrador de investigación*
 
-## 1. Qué es "CaPPuChIno"
+## 1. Qué es CaPPuSChIno
 
-No existe públicamente un protocolo llamado "CaPPuChIno". Las mayúsculas del nombre forman
-**C-PP**, y el protocolo de preservación desarrollado por instituciones europeas es el
+**CaPPuSChIno** (repositorio: https://gitlab.com/cst-cpp/cappuschino) es el **validador
+Schematron del Cinema Preservation Package (CPP)**. El protocolo de preservación es el CPP,
+que define la norma europea **EN 17650:2022**. El nombre combina **CPP** y
+**Sch**ematron.
+
+| Dato | Valor |
+|---|---|
+| Autor | CST – Commission Supérieure Technique de l'Image et du Son (Francia) |
+| Licencia | MIT (© 2024 CST): se puede integrar en Argon |
+| Actividad | De feb. 2024 a nov. 2026, 279 commits. Contribuyen Widad Amara, Hans-Nikolas Locher, lyoyo y Yan Rocheteau, al que se agradecen los cambios de cast y créditos |
+| Tecnología | ISO Schematron + XSLT 2.0, Saxon-HE 12.4 (Java), SchXslt (codeberg.org/SchXslt/schxslt), Docker |
+| Salida | Informe **SVRL** (Schematron Validation Report Language): reglas disparadas y aserciones fallidas |
+
+### Qué valida (≈305 aserciones)
+
+Valida cada tipo de fichero XML de un CPP con su propio juego de reglas (`-t <tipo>`):
+
+| Tipo (`-t`) | Fichero CPP | Aserciones (módulo específico + comunes) |
+|---|---|---|
+| `preservationPackingList` | `preservationPackingList.xml` (METS raíz) | 48 + 12 |
+| `subpackagePackingList` | `packingList.xml` de cada subpaquete | 42 + 12 |
+| `descMD_work` | Descriptivo EBUCore de la **obra** | 24 + 7 |
+| `descMD_variant` | Descriptivo EBUCore de la **variante/versión** | 20 + 7 |
+| `techMD_imageSubpackage` | Técnico, secuencias de imagen | 28 + 25 + 9 |
+| `techMD_soundSubpackage` | Técnico, sonido | 21 + 14 + 9 |
+| `techMD_audiovisualSubpackage` | Técnico, audiovisual | 25 + 9 |
+| `techMD_componentizedSubpackage` | Técnico, DCP/IMF | 16 + 9 |
+| `techMD_timedTextSubpackage` | Técnico, subtítulos | 14 + 9 |
+
+Ejemplos de reglas:
+- `@cpp:packageFormatVersion = 'urn:cen.eu:en17650:2022:ns:cpp#release'`.
+- El `dmdSec` tiene exactamente un `mdRef`.
+- `MDTYPE='PREMIS'`.
+- Están presentes los atributos `SIZE`, `CHECKSUMTYPE`, `CHECKSUM`, `xlink:href` y `MIMETYPE='text/xml'`.
+- `structMap` con `TYPE='CPP-Package'` y `LABEL`.
+- `DMDID`/`ADMID` coherentes.
+- Exactamente un `div` `subPackages`.
+- Patrones de ID de `fileGrp`/`file`.
+
+### Desviaciones deliberadas respecto a la norma (a tener en cuenta en Argon)
+- **Playlists y ancillaryData** en `fileSec`/`physicalStructMap`: la norma los exige;
+  CaPPuSChIno los trata como **opcionales**.
+- **Contributor `role@typeLabel` = `credits` / `cast`** en el descMD de obra: la norma los
+  deja como opcionales; CaPPuSChIno los **exige**.
+- La CST piensa proponer ambos cambios en la próxima revisión de la EN 17650.
+
+### Cómo se usa
+```
+./build.sh                                     # imagen registry.gitlab.com/cst-cpp/cappuschino:<versión>
+docker run -v "$(pwd)":/mnt cappuschino -t preservationPackingList preservationPackingList.xml
+```
+Las reglas se editan en `src/schematron-modularized/`. Las XSLT de
+`transform/modular-to-combined/` generan con ellas los ficheros de `src/schematron-combined/`,
+que son los que se compilan y ejecutan. En `samples/xml/` hay ejemplos válidos de cada tipo.
+
+### Encaje en Argon
+**cenpackager crea** el CPP y **CaPPuSChIno lo valida** con reglas más estrictas que el XSD.
+En Argon:
+1. Ejecutar CaPPuSChIno como **puerta de calidad** en la ingesta: el paquete se rechaza si el
+   SVRL tiene `failed-assert`.
+2. Volver a validar en cada actualización de metadatos y en las auditorías periódicas,
+   junto con el fixity SHA-256.
+3. Guardar el SVRL en `checkerReports/` del propio CPP y registrar un evento PREMIS
+   *validation* en `digiProvMD`.
+4. Desplegarlo como microservicio a partir de la imagen Docker oficial, fijando la versión
+   (la imagen la lleva en `/opt/cappuschino/VERSION`).
+5. Mantener en Argon una capa de "perfil" para elegir entre la norma estricta y el perfil
+   CST. Así se cubren las dos desviaciones de arriba.
+
+## 1b. El estándar subyacente
+
+El protocolo de preservación desarrollado por instituciones europeas es el
 **CPP — Cinema Preservation Package**, definido en la norma europea **EN 17650:2022**.
-Este documento parte de que CaPPuChIno es el nombre interno de Argon para el CPP.
-*(Pendiente de confirmar con el equipo.)*
 
 ## 2. El estándar europeo
 
@@ -102,6 +170,7 @@ Depende de `mediainfo`, `lxml` y `python-magic`.
 
 - EN 17650:2022 — https://standards.iteh.ai/catalog/standards/cen/cd05d0f8-88aa-46e7-957d-28b4e638cb68/en-17650-2022
 - CEN/TR 17862:2022 — https://standards.iteh.ai/catalog/standards/cen/151d64f0-54b0-43be-86cb-4a35cb89d3dd/cen-tr-17862-2022
+- CaPPuSChIno (código analizado) — https://gitlab.com/cst-cpp/cappuschino
 - cenpackager (código analizado) — https://gitlab.com/cen-pt457/cenpackager
 - EU Rolling Plan, Preservation of digital cinema — https://interoperable-europe.ec.europa.eu/collection/rolling-plan-ict-standardisation/preservation-digital-cinema-rp2024
 - SMPTE Motion Imaging Journal, "EN17650 – The New Standard…" — https://journal.smpte.org/periodicals/SMPTE%20Motion%20Imaging%20Journal/133/2/22/
