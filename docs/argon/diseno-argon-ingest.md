@@ -35,6 +35,7 @@ el **origen natural del CPP**: cuando el proyecto se cierra, todo lo necesario y
 
 ```
 /mnt/media/<server_folder>/                (p. ej. 35DIAS)
+  00-INBOX/        llegadas externas (Media Shuttle) antes de clasificar
   01-PICTURE/      proxy, DSM, textless, IMF, DCP, HDR-SDR
   02-COLOR-KIT/    pipeline, CLF/CDL/AMF, fotogramas de referencia
   03-SOUND/        printmaster, stems, M&E, Atmos, idiomas, AD, directo
@@ -130,11 +131,66 @@ del constructor. La app de Mac y el servicio de Rocky viven fuera de Base44.
 | 4 | Migrar SRT y cue sheets PDF a "archivo en Rocky"; autocompletar rutas; guardar originales de los importadores | ArGON (edición directa) |
 | 5 | Conectar el packing list con `audio_qc`, `picture_qc`, `ancillary_qc` y con el CPP | ArGON + Rocky |
 
-## 9. Decisiones abiertas
-1. ¿Los operadores están siempre en la red de la oficina, o también envían desde fuera (VPN)?
-2. ¿Los Mac tienen hoy montado el QNAP/Rocky por SMB? Si es así, la app puede copiar por
-   SMB en lugar de tus; es más simple, pero no se puede reanudar.
-3. ¿SwiftUI nativo o Electron/Tauri? ¿Hay un Mac con Xcode y una cuenta de Apple Developer
-   para firmar la app?
-4. ¿Los archivos ya subidos a Base44 (SRT, PDF de cue sheets) se migran a Rocky, o solo se
-   cambia el flujo para lo nuevo?
+## 9. Envíos desde fuera de la oficina (clientes, socio en USA)
+
+**Regla: nunca dar VPN a externos.** Una VPN les daría acceso a la red interna de OXIDO, y
+la transferencia TCP a larga distancia es lenta: con mucha latencia, una sola conexión TCP
+usa una fracción pequeña del ancho de banda disponible.
+
+| Quién | Cómo envía | Dónde aterriza |
+|---|---|---|
+| **Operadores de OXIDO** (en la oficina) | App **ArGON Ingest** por la red local | Directo a la casilla del proyecto en Rocky |
+| **Clientes / proveedores externos** | **Media Shuttle** (Signiant): portal web de envío con transferencia acelerada (UDP) y formulario (código de proyecto, versión, tipo de entrega) | Carpeta de llegada en Rocky/QNAP (`00-INBOX/<proyecto>/`) |
+| **Socio en USA** (envíos recurrentes, sistema a sistema) | Media Shuttle o **Signiant Jet** (automatizado entre servidores) | Igual. También sirve para replicar la copia de preservación fuera del edificio |
+
+**Integración con ArGON:**
+1. Media Shuttle entrega en `00-INBOX/` de Rocky. Con almacenamiento on‑premise, la media va
+   del remitente a nuestro servidor; Signiant solo coordina. *Verificarlo en la demo con
+   Signiant.*
+2. Rocky vigila la carpeta de llegada y, por cada entrega:
+   - lee el código de proyecto (del formulario o del nombre);
+   - compara con el `CHECKSUMS.sha256` que exigen las specs;
+   - coloca cada archivo en su casilla del packing list;
+   - informa a ArGON con `ingestReport` (origen = "Media Shuttle · <remitente>").
+3. El packing list se ve igual en ArGON y en la app de Mac, sin importar por dónde entró el
+   archivo.
+
+**Velocidad orientativa:** 1 TB tarda unas 2,5 h a 1 Gbps reales y unas 25 h a 100 Mbps. El
+cuello de botella suele ser **la conexión de subida del remitente y la de bajada de OXIDO**.
+La transferencia acelerada de Media Shuttle aprovecha casi todo el ancho de banda incluso a
+larga distancia, cosa que una subida HTTP o SMB por VPN no consigue.
+
+**Alternativas a valorar:** IBM Aspera y FileCatalyst (aceleradas, similares a Signiant).
+Los servicios que **guardan en su nube** (p. ej. MASV, WeTransfer) van contra la regla de
+no tener media en la nube y quedan descartados como canal estándar.
+
+## 10. Decisiones (2026-11-28)
+1. **Operadores:** envían desde la oficina. **Externos:** por Media Shuttle (o equivalente
+   acelerado) hacia una carpeta de llegada en Rocky. Sin VPN para externos.
+2. **Los Mac que usan ArGON tienen conexión con Rocky** (red local). La app de Mac habla con
+   Rocky por HTTPS.
+3. **Xcode:** se puede avanzar sin cuenta.
+   - Xcode es gratuito.
+   - La cuenta de **Apple Developer** (de pago) solo hace falta para **firmar y notarizar**
+     la app y distribuirla sin avisos. Para uso interno basta un Apple ID gratuito
+     ("Personal Team") o abrir la app autorizándola manualmente.
+   - Mientras tanto se avanza en todo lo que no necesita Mac: el servicio ingest de Rocky
+     (Linux), las funciones de ArGON y el código de la app.
+4. **Migración:** los SRT y PDF de cue sheets ya subidos a Base44 **se migran a Rocky** con
+   un job `migrate_cloud_files`:
+   - Rocky los descarga con URL firmada a la carpeta del proyecto;
+   - verifica el hash;
+   - ArGON cambia la referencia a la ruta en Rocky;
+   - después se borran de Base44 (*confirmar que la API permite borrar archivos privados*).
+
+## 11. Tecnología propuesta para el servicio ingest de Rocky
+- **tusd** (servidor oficial del protocolo tus, binario en Go, maduro) para recibir las
+  subidas reanudables desde la app de Mac.
+- **Servicio de hooks en Python** que, al terminar cada subida:
+  - verifica el SHA‑256;
+  - mueve el archivo a su casilla con el nombre normalizado;
+  - actualiza `MANIFEST.json`;
+  - llama a `ingestReport`.
+
+  El mismo servicio vigila `00-INBOX/` para lo que llega por Media Shuttle.
+- Servicio systemd en Rocky Linux, detrás del HTTPS que ya sirve thumbs y visión.
