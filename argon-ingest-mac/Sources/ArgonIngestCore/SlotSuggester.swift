@@ -24,6 +24,33 @@ public enum SlotSuggester {
 
     static func has(_ words: Set<String>, _ any: [String]) -> Bool { !words.isDisjoint(with: any) }
 
+    /// Alguna palabra CONTIENE el fragmento: "DIAStem", "MXStem" -> "STEM".
+    static func contains(_ words: Set<String>, _ fragments: [String]) -> Bool {
+        words.contains { word in fragments.contains { word.contains($0) } }
+    }
+
+    /// Códigos ISO 639-2 de tres letras (habituales en nombres de entrega) -> BCP-47.
+    static let threeLetter: [String: String] = [
+        "ENG": "en", "SPA": "es", "ESP": "es", "LAS": "es-419", "CAS": "es-ES", "POR": "pt", "BRA": "pt-BR",
+        "FRA": "fr", "FRE": "fr", "DEU": "de", "GER": "de", "ITA": "it", "JPN": "ja", "KOR": "ko",
+        "ZHO": "zh", "CHI": "zh", "CAT": "ca", "RUS": "ru", "ARA": "ar", "HIN": "hi", "NLD": "nl", "DUT": "nl",
+    ]
+
+    /// Normaliza lo que escriba el operador a BCP-47: "ENG" -> "en", "es_mx"/"ESMX" -> "es-MX".
+    public static func normalizeLanguage(_ raw: String) -> String {
+        let text = raw.trimmingCharacters(in: .whitespaces)
+        guard !text.isEmpty else { return "" }
+        if let mapped = threeLetter[text.uppercased()] { return mapped }
+        let parts = text.replacingOccurrences(of: "_", with: "-").split(separator: "-").map(String.init)
+        if parts.count == 1, parts[0].count == 4, languages.contains(parts[0].prefix(2).lowercased()) {
+            return "\(parts[0].prefix(2).lowercased())-\(parts[0].suffix(2).uppercased())"  // ESMX -> es-MX
+        }
+        guard let first = parts.first else { return text }
+        let language = threeLetter[first.uppercased()].map { String($0.prefix(2)) } ?? first.lowercased()
+        let rest = parts.dropFirst().map { $0.count == 2 ? $0.uppercased() : $0 }
+        return ([language] + rest).joined(separator: "-")
+    }
+
     static func slot(ext: String, words: Set<String>) -> String? {
         switch ext {
         case "srt", "ttml", "vtt", "scc", "stl", "dfxp":
@@ -44,7 +71,7 @@ public enum SlotSuggester {
             if has(words, ["PM", "PRINTMASTER", "MIX", "FINALMIX"]) { return "sound_printmaster" }
             if has(words, ["ME", "M&E", "MANDE"]) { return "sound_me" }
             if has(words, ["AD", "AUDIODESCRIPTION", "AUDIODESCRIPCION"]) { return "sound_ad" }
-            if has(words, ["DX", "MX", "FX", "FL", "STEM", "STEMS", "FOLEY"]) { return "sound_stems" }
+            if has(words, ["DX", "MX", "FX", "FL", "STEMS", "FOLEY"]) || contains(words, ["STEM"]) { return "sound_stems" }
             if has(words, ["DIALOGUE", "DIALOG", "DIALOGO", "DIALOGOS", "DIALOGS"]) { return "sound_dialogue" }
             if has(words, ["DUB", "DOBLAJE", "DUBBING"]) { return "sound_languages" }
             return nil
@@ -97,6 +124,10 @@ public enum SlotSuggester {
                     return "\(lang)-\(stem[regionRange])"
                 }
                 return lang
+            }
+            // Códigos de tres letras en mayúsculas como palabra suelta: "..._ENG_SUBS", "SPA".
+            for word in tokens(name) {
+                if let mapped = threeLetter[word] { return mapped }
             }
         }
         return nil

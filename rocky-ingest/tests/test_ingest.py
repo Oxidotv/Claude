@@ -68,6 +68,17 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(normalize_name("ñandú (v2).srt"), "and-v2.srt")
 
 
+class LanguageTests(unittest.TestCase):
+    def test_normalize(self):
+        from argon_ingest.storage import safe_language
+        self.assertEqual(safe_language("ENG"), "en")
+        self.assertEqual(safe_language("es_mx"), "es-MX")
+        self.assertEqual(safe_language("ESMX"), "es-MX")
+        self.assertEqual(safe_language("es-419"), "es-419")
+        self.assertEqual(safe_language("pt-BR"), "pt-BR")
+        self.assertEqual(safe_language("../x"), "")
+
+
 class ReceiveTests(Base):
     def test_receive_places_file_and_reports(self):
         data = b"proxy-bytes"

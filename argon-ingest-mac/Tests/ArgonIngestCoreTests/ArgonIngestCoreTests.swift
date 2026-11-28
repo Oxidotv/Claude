@@ -43,6 +43,25 @@ final class SlotSuggesterTests: XCTestCase {
         XCTAssertNil(SlotSuggester.detectLanguage(in: ["MIPELI-PM-51-L"]))
     }
 
+    func testRealDeliveryNames() {
+        // Nombres reales de una entrega de stems y subtítulos (prueba del 2026-11-28)
+        XCTAssertEqual(suggest("35_dias_longplay_v01_DIAStem_Nearfield_6ch_48k_24b_24.L.wav").0, "sound_stems")
+        XCTAssertEqual(suggest("35_dias_longplay_v01_MXStem_Nearfield_6ch_48k_24b_24.LFE.wav").0, "sound_stems")
+        XCTAssertEqual(suggest("35_dias_longplay_v01_FXStem_Nearfield_6ch_48k_24b_24.Rs.wav").0, "sound_stems")
+        let srt = suggest("be2470b7b_35D_LOCKED02_20260929_ENG_SUBS.srt")
+        XCTAssertEqual(srt.0, "subs")
+        XCTAssertEqual(srt.1, "en")
+    }
+
+    func testNormalizeLanguage() {
+        XCTAssertEqual(SlotSuggester.normalizeLanguage("ENG"), "en")
+        XCTAssertEqual(SlotSuggester.normalizeLanguage("es_mx"), "es-MX")
+        XCTAssertEqual(SlotSuggester.normalizeLanguage("ESMX"), "es-MX")
+        XCTAssertEqual(SlotSuggester.normalizeLanguage("LAS"), "es-419")
+        XCTAssertEqual(SlotSuggester.normalizeLanguage("pt-BR"), "pt-BR")
+        XCTAssertEqual(SlotSuggester.normalizeLanguage(" "), "")
+    }
+
     func testOnlySuggestsAvailableSlots() {
         let result = SlotSuggester.suggest(fileName: "a.srt", availableSlots: ["docs_edl"])
         XCTAssertNil(result.slot)

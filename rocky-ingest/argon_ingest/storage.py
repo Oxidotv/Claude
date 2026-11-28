@@ -48,11 +48,34 @@ def normalize_name(name):
     return f"{stem}.{ext}" if ext else stem
 
 
-_LANG = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+_LANG = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$")
+
+# Códigos ISO 639-2 de tres letras habituales en nombres de entrega -> BCP-47.
+THREE_LETTER = {
+    "ENG": "en", "SPA": "es", "ESP": "es", "LAS": "es-419", "CAS": "es-ES", "POR": "pt", "BRA": "pt-BR",
+    "FRA": "fr", "FRE": "fr", "DEU": "de", "GER": "de", "ITA": "it", "JPN": "ja", "KOR": "ko",
+    "ZHO": "zh", "CHI": "zh", "CAT": "ca", "RUS": "ru", "ARA": "ar", "HIN": "hi", "NLD": "nl", "DUT": "nl",
+}
+
+
+def normalize_language(value):
+    """'ENG' -> 'en', 'es_mx' / 'ESMX' -> 'es-MX', 'es-419' se mantiene."""
+    text = (value or "").strip().replace("_", "-")
+    if not text:
+        return ""
+    if text.upper() in THREE_LETTER:
+        return THREE_LETTER[text.upper()]
+    parts = text.split("-")
+    if len(parts) == 1 and len(text) == 4 and text.isalpha():
+        return f"{text[:2].lower()}-{text[2:].upper()}"
+    first = THREE_LETTER.get(parts[0].upper(), parts[0].lower())
+    first = first.split("-")[0]
+    rest = [part.upper() if len(part) == 2 else part for part in parts[1:]]
+    return "-".join([first] + rest)
 
 
 def safe_language(value):
-    value = (value or "").strip()
+    value = normalize_language(value)
     return value if _LANG.match(value) else ""
 
 

@@ -45,6 +45,7 @@ final class AppModel: ObservableObject {
     @Published var isLoading = false
     @Published var errorMessage: String?
     @Published var searchText = ""
+    @Published var showSettings = false
 
     private var sendTask: Task<Void, Never>?
 
@@ -199,13 +200,26 @@ final class AppModel: ObservableObject {
         let slotsByID = Dictionary(uniqueKeysWithValues: slots.map { ($0.id, $0) })
         let versionID = selectedVersionID
 
+        // Casillas de un solo archivo (proxy, audio de diálogo, hoja de cast): no se envían
+        // varios a la vez; el operador debe dejar uno solo.
+        var pendingPerSlot: [String: Int] = [:]
+        for item in queue where !item.state.isFinal {
+            if let slotID = item.slotID { pendingPerSlot[slotID, default: 0] += 1 }
+        }
+
         for item in queue where !item.state.isFinal {
             if Task.isCancelled { break }
             guard let slotID = item.slotID, let slot = slotsByID[slotID] else {
                 update(item.id) { $0.state = .failed("Elige una casilla") }
                 continue
             }
-            if slot.isPerLanguage && item.language.trimmingCharacters(in: .whitespaces).isEmpty {
+            if slot.multiple == false && (pendingPerSlot[slotID] ?? 0) > 1 {
+                update(item.id) { $0.state = .failed("«\(slot.label)» admite un solo archivo: deja uno o cambia la casilla") }
+                continue
+            }
+            let language = SlotSuggester.normalizeLanguage(item.language)
+            if language != item.language { update(item.id) { $0.language = language } }
+            if slot.isPerLanguage && language.isEmpty {
                 update(item.id) { $0.state = .failed("Indica el idioma (p. ej. es-MX)") }
                 continue
             }
@@ -222,7 +236,7 @@ final class AppModel: ObservableObject {
                 let metadata = UploadMetadata(
                     projectID: projectID, slot: slotID, filename: item.name, sha256: sha,
                     operatorName: operatorEmail,
-                    language: slot.isPerLanguage ? item.language.trimmingCharacters(in: .whitespaces) : nil,
+                    language: slot.isPerLanguage ? language : nil,
                     versionID: versionID)
                 let total = max(item.size, 1)
                 update(item.id) { $0.state = .uploading(0) }

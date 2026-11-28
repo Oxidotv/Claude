@@ -25,12 +25,34 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task { await model.loadProjects() }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button {
+                    model.showSettings = true
+                } label: {
+                    Label("Ajustes", systemImage: "gearshape")
+                }
+                .help("Servidor, token y operador")
+            }
+        }
+        .task {
+            // Primera apertura: se pide la configuración en lugar de mostrar un error.
+            if AppSettings.serverConfig() == nil || AppSettings.operatorEmail.isEmpty {
+                model.showSettings = true
+            } else {
+                await model.loadProjects()
+            }
+        }
+        .sheet(isPresented: $model.showSettings) {
+            SettingsView(inSheet: true)
+                .environmentObject(model)
+        }
         .alert("ArGON Ingest", isPresented: Binding(
-            get: { model.errorMessage != nil },
+            get: { model.errorMessage != nil && !model.showSettings },
             set: { if !$0 { model.errorMessage = nil } }
         )) {
-            Button("OK") {}
+            Button("Abrir ajustes") { model.errorMessage = nil; model.showSettings = true }
+            Button("OK", role: .cancel) {}
         } message: {
             Text(model.errorMessage ?? "")
         }
@@ -382,14 +404,27 @@ struct SlotRow: View {
 // MARK: - Ajustes
 
 struct SettingsView: View {
+    var inSheet = false
     @EnvironmentObject var model: AppModel
+    @Environment(\.dismiss) private var dismiss
     @State private var serverURL = AppSettings.serverURL
     @State private var token = AppSettings.token
     @State private var operatorEmail = AppSettings.operatorEmail
     @State private var allowSelfSigned = AppSettings.allowSelfSigned
 
+    private var complete: Bool {
+        !serverURL.trimmingCharacters(in: .whitespaces).isEmpty
+            && !token.trimmingCharacters(in: .whitespaces).isEmpty
+            && !operatorEmail.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     var body: some View {
         Form {
+            if inSheet {
+                Text("Configura la conexión con Rocky").font(.title3.bold())
+                Text("Solo hace falta la primera vez. Los archivos viajan por la red de la oficina; nada sale a Internet.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             TextField("Servidor (Rocky)", text: $serverURL, prompt: Text("https://192.168.2.2/"))
             SecureField("Token de ingesta", text: $token)
             TextField("Tu email (operador)", text: $operatorEmail, prompt: Text("nombre@oxido.tv"))
@@ -398,14 +433,20 @@ struct SettingsView: View {
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
+                if inSheet {
+                    Button("Cancelar", role: .cancel) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
                 Button("Guardar y probar conexión") {
-                    AppSettings.serverURL = serverURL
-                    AppSettings.token = token
-                    AppSettings.operatorEmail = operatorEmail
+                    AppSettings.serverURL = serverURL.trimmingCharacters(in: .whitespaces)
+                    AppSettings.token = token.trimmingCharacters(in: .whitespaces)
+                    AppSettings.operatorEmail = operatorEmail.trimmingCharacters(in: .whitespaces)
                     AppSettings.allowSelfSigned = allowSelfSigned
+                    model.showSettings = false
                     Task { await model.loadProjects() }
                 }
                 .keyboardShortcut(.defaultAction)
+                .disabled(!complete)
             }
         }
         .padding(20)
