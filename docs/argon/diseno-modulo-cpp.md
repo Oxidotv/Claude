@@ -194,3 +194,60 @@ la compatibilidad con cintas anteriores (hay que confirmarlo con el fabricante).
 falta un plan de **migración de cintas cada 1–2 generaciones**, que es lo que gestionaría el
 módulo "Obsolescence" de ArGON. Cada migración queda registrada como evento PREMIS
 `migration`.
+
+## 9. Gestión de color y reconstrucción (inspirado en ADSM)
+
+**Objetivo:** que dentro de 20 o más años se pueda **reconstruir el color tal como se aprobó**
+y volver a sacarlo para pantallas que hoy no existen. Se toma la idea del Academy Digital
+Source Master (IMF App #5 / ACES), que pide obligatoriamente la información de color, y se
+lleva a todo el CPP, sea cual sea el flujo de color del proyecto.
+
+### 9.1 Qué se guarda ("kit de reconstrucción de color")
+
+| Elemento | Formato recomendado | Para qué |
+|---|---|---|
+| **Espacio de trabajo y pipeline** | Ficha de texto + EBUCore techMD (primarios, transferencia, matriz) | Saber en qué espacio estaba el máster (ACES AP0/AP1, P3‑D65, Rec.709, Rec.2020/PQ…) |
+| **Transformaciones de entrada (IDT)** | ID ACES + fichero si es propio | Pasar del material de cámara a ACES |
+| **Transformaciones de salida (ODT/Output Transform)** | ID ACES (ACESAuthoringInformation, como exige ADSM) | Reproducir cada versión aprobada (cine P3, HDR PQ, SDR 709) |
+| **Look (LMT)** | **CLF** (Common LUT Format, Academy) o CTL | El look creativo global, separado de la salida |
+| **Metadatos de pipeline ACES** | **AMF** (ACES Metadata File) por versión o por plano | Enlaza IDT, LMT y ODT con versiones de ACES. Es la evolución de lo que planteaba ADSM |
+| **Corrección por plano** | **ASC CDL** (.cdl/.ccc) y/o EDL con CDL | Rehacer el etalonaje primario aunque cambie el software |
+| **LUTs de show/set** | CLF (preferido); .cube solo como copia de compatibilidad | LUTs de rodaje y de dailies |
+| **Proyecto de etalonaje** | Export nativo (p. ej. DaVinci .drp/.dra) **solo como complemento** | Útil a corto plazo; no es un formato de preservación |
+| **Display de referencia** | Ficha: monitor/proyector, primarios, punto blanco, luminancia, metadatos HDR (ST 2086, MaxCLL/MaxFALL) | Saber con qué se aprobó el color |
+| **Fotogramas de referencia** | TIFF/EXR de planos clave, en el espacio de trabajo **y** renderizados con cada ODT | Comprobar visualmente que la reconstrucción coincide |
+| **Cartas de color / test patterns** | EXR/DPX de la carta en cada salida | Calibrar y verificar en el futuro |
+
+### 9.2 Dónde va dentro del CPP
+- Si el máster es **IMF App #5 (ACES)**, entra como `componentizedPackage`, y la información
+  ACES viaja en su CPL. Es el caso ADSM.
+- El **kit de color** va en un `extraPackage` dedicado (por ejemplo, `colorPipeline`) con
+  AMF, CLF, CDL, fichas y fotogramas de referencia. Si la norma no admite algún formato en el
+  perfil restringido, va en `ancillaryData`.
+- En el **techMD EBUCore** de cada subpaquete de imagen: primarios, transferencia, matriz y
+  profundidad de bits. mediainfo ya lo extrae.
+- En **PREMIS**: un evento de "color grading/approval" con el agente (colorista, supervisor)
+  y la fecha, ligado a cada versión.
+
+### 9.3 Cambios en ArGON
+- Nueva entidad **`ColorPipeline`** (una por `WorkVersion`) con estos campos:
+  - `workflow` (ACES | Resolve Color Managed | Rec709 directo…);
+  - `aces_version`, `working_space`, `idt[]`, `output_transforms[]`, `lmt_keys[]`,
+    `amf_keys[]`, `cdl_key`;
+  - `reference_display`, `hdr_metadata`, `reference_frames[]`, `colorist`, `approved_by`,
+    `approved_at`.
+
+  Como en el resto de ArGON, **solo se guardan rutas relativas** del servidor, nunca los
+  ficheros.
+- **Comprobación en el paso 1 (ingesta):** con el perfil "Preservación OXIDO", el paquete no
+  se construye si falta el kit mínimo: workflow, output transform(s), LMT o CDL, display de
+  referencia y fotogramas de referencia.
+- **Trabajo de Rocky `color_refs`** (opcional): genera los fotogramas de referencia
+  aplicando cada output transform a planos clave (OpenColorIO/ACES), para no depender de la
+  sala de color.
+
+### 9.4 Perfil OXIDO
+Esta sección es la primera regla propia del **Perfil OXIDO**: *"Todo CPP conforme al perfil
+OXIDO incluye el kit de reconstrucción de color de cada versión"*. Va más allá de la
+EN 17650 (que no lo exige) sin romperla. Se puede validar con una regla Schematron adicional
+sobre el packing list.

@@ -63,6 +63,9 @@ del proceso y el registro de las decisiones tomadas.
   cada fuente).
 - **Comprobación de perfil:** ArGON avisa si una fuente **no está permitida** en el perfil
   "conservación a largo plazo" (por ejemplo, un ProRes suelto).
+- **Kit de color (perfil OXIDO):** reunir el pipeline de color, los output transforms,
+  el LMT (CLF), los CDL, el AMF, la ficha del display de referencia y los fotogramas de
+  referencia. Sin este kit no se construye el paquete. Ver `diseno-modulo-cpp.md` §9.
 - **Salida:** rutas de cada fuente registradas en ArGON, con su tipo de subpaquete.
 
 ### Paso 2 · Metadatos descriptivos (ArGON)
@@ -158,6 +161,7 @@ del proceso y el registro de las decisiones tomadas.
 | D4 | 2026-11-28 | **Perfil CST** por defecto | Corrige erratas documentadas de la norma (informe CST/VDM 2024) y coincide con los datos que ArGON ya captura |
 | D5 | 2026-11-28 | Almacenamiento: **QNAP** como zona de trabajo y **2× LTO‑9 LTFS** como preservación | Regla 3‑2‑1, coste por TB y longevidad |
 | D6 | 2026-11-28 | Validación externa (socio en USA) **opcional** | La norma no la exige; aporta confianza y una copia fuera del edificio |
+| D8 | 2026-11-28 | Incluir un **kit de reconstrucción de color** (ACES/AMF/CLF/CDL, display de referencia, fotogramas de referencia) como regla del Perfil OXIDO | Tomado de ADSM: que el color aprobado se pueda reconstruir a futuro |
 | D7 | pendiente | Comprar EN 17650, CEN/TR 17862 y EN 15744 | Hacen falta para la tabla de mapeo de metadatos |
 
 ## 8. ¿Versión propia o norma europea? (análisis de D1)
@@ -238,6 +242,7 @@ inventario de producción previo a la preservación) y siempre **exportable** al
       unidad LTO‑9 por SAS.
 - [ ] Dimensionar el QNAP y montarlo en Rocky (NFS a 10 GbE).
 - [ ] Definir el acuerdo con el socio de USA: validación remota y/o custodia de la cinta B.
-- [ ] Redactar el "Perfil OXIDO" v0.1.
+- [ ] Redactar el "Perfil OXIDO" v0.1 (primera regla: kit de color, D8).
+- [ ] Entidad `ColorPipeline` en ArGON y trabajo `color_refs` en Rocky.
 - [ ] Seguir el GitLab `cst-cpp`, donde está anunciada una herramienta todo en uno y un
       registro de metadatos.
