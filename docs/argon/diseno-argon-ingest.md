@@ -1,0 +1,140 @@
+# ArGON Ingest · Unificación de archivos en Rocky + app de envío para macOS
+
+*Borrador v0.1 · 2026-11-28*
+
+## 1. Situación actual (revisión del código de ArGON en Base44)
+
+Hoy conviven **tres** formas de meter archivos:
+
+| Forma | Qué archivos | Dónde quedan |
+|---|---|---|
+| **A. Ruta escrita a mano** de un archivo que alguien copió antes al servidor | Proxy de imagen (`media_proxy_path`), audio de diálogo (`audio_path`), PDF del cast (`cast_sheet_path`) | Rocky. El operador tiene que copiarlo y escribir la ruta exacta |
+| **B. Subida a la nube de Base44** (`UploadPrivateFile`) | **SRT de subtítulos** (`UploadSrtDialog`) y **PDF de cue sheets** (`PdfCueImport`) | Almacenamiento privado de Base44, **en Internet** |
+| **C. Lectura en el navegador** (se interpreta y no se guarda el archivo) | EDL, créditos (XLSX/CSV/DOCX/TXT), cast (FDX/PDF), hojas de actores (PDF), cue sheets (XLSX/CSV) | **En ningún sitio**: se guardan los datos extraídos, pero el archivo original se pierde |
+
+Lo generado por Rocky (thumbnails, clips, transcripción, visión, caras, screening) ya vive en
+el servidor, y el navegador lo lee **por la red local** (`thumb_base_url`, `vision_base_url`,
+`cast_base_url` → `https://192.168.2.2/...`).
+
+**Problemas:**
+- Los originales del tipo C no se conservan, y para el CPP hacen falta.
+- Los del tipo B salen a Internet.
+- Los del tipo A dependen de copiar a mano y de escribir rutas sin errores.
+- No hay una vista de qué falta.
+
+## 2. Principio
+
+> **Todo archivo del proyecto vive en Rocky, en la carpeta del proyecto.**
+> ArGON (Base44) solo guarda datos, rutas relativas, hashes y estados. Ningún archivo
+> sube a Internet.
+
+Es el mismo principio que ya sigue el worker. Además, la carpeta del proyecto en Rocky es
+el **origen natural del CPP**: cuando el proyecto se cierra, todo lo necesario ya está junto.
+
+## 3. Carpeta del proyecto en Rocky
+
+```
+/mnt/media/<server_folder>/                (p. ej. 35DIAS)
+  01-PICTURE/      proxy, DSM, textless, IMF, DCP, HDR-SDR
+  02-COLOR-KIT/    pipeline, CLF/CDL/AMF, fotogramas de referencia
+  03-SOUND/        printmaster, stems, M&E, Atmos, idiomas, AD, directo
+  04-SUBS/<idioma>/  SRT/IMSC1/DCST, FN, SDH
+  05-DOCS/         EDL/AAF, CCSL, créditos, cast sheet, cue sheets, guion, reportes
+  06-LEGAL/        (acceso restringido)
+  07-PROMO/
+  90-WORK/         generado por Rocky (thumbs, clips, transcript, vision, faces, screening)
+  99-CPP/          paquetes CPP construidos
+  MANIFEST.json    packing list vivo del proyecto (lo mantiene Rocky)
+```
+
+La estructura sigue las tres specs de entrega (imagen, sonido, complementarios). Los nombres
+van sin espacios ni guiones bajos.
+
+## 4. Packing list (manifiesto) del proyecto
+
+ArGON genera la **lista de lo esperado** para cada proyecto y versión a partir de:
+- las checklists de las specs;
+- los destinos de la versión (por ejemplo, Atmos solo si la obra lo tiene);
+- lo que ArGON ya sabe: idiomas de subtítulos, versiones, etc.
+
+Cada elemento tiene un estado:
+
+`falta → enviando → recibido (hash verificado) → QC ok / QC con avisos / rechazado`
+
+Rocky actualiza los estados. El packing list se ve igual en la app de Mac y en ArGON.
+
+## 5. App local para macOS: "ArGON Ingest"
+
+### 5.1 Qué hace el operador
+1. **Abrir el proyecto:** elige obra y versión de la lista (viene de ArGON a través de Rocky).
+2. **Añadir archivos:** arrastra archivos o carpetas. La app propone en qué casilla del
+   packing list va cada uno (por nombre, extensión y metadatos) y el operador confirma.
+3. **Enviar al servidor:** un botón.
+   - La app calcula el **SHA‑256 en el Mac**, sube por la **red local** a Rocky con subidas
+     reanudables, y Rocky recalcula el hash y lo compara.
+   - Si coinciden, el archivo queda **recibido** en la subcarpeta correcta y con el nombre
+     normalizado.
+4. **Packing list:** pantalla con lo **enviado**, **pendiente** y **faltante**, el progreso
+   y el resultado de QC. Se puede exportar en PDF como memo de entrega.
+
+### 5.2 Arquitectura
+
+```
+ Mac (ArGON Ingest) ──LAN──► Rocky: servicio "ingest" ──Internet (solo datos)──► ArGON (Base44)
+   · SHA-256 local          · recibe (subida reanudable)   · funciones con X-Worker-Key
+   · subida reanudable      · verifica hash, ordena         · proyectos, manifiesto, estados
+   · packing list           · actualiza MANIFEST.json       · lanza QC / jobs existentes
+```
+
+- **La app de Mac solo habla con Rocky, por la red local.** No necesita salir a Internet ni
+  guardar credenciales de Base44. Rocky ya tiene la clave del worker y es el único que habla
+  con ArGON.
+- **Subidas reanudables (protocolo tus):** si se corta la red o se cierra el Mac, la subida
+  continúa donde se quedó. Es clave para másters de cientos de GB.
+- **Identidad del operador:** inicia sesión en la app con su usuario de ArGON y Rocky
+  verifica ese usuario. Así cada envío queda firmado ("enviado por …") igual que ya pasa con
+  `requested_by` en los jobs.
+- **Tecnología propuesta:** **SwiftUI nativo** (arrastrar desde Finder, hash y subida en
+  segundo plano, poco consumo). Se compila y firma en un Mac con Xcode; desde aquí se puede
+  escribir el código, pero no compilarlo. La alternativa es Electron o Tauri, que reutiliza
+  web pero pesa más.
+
+## 6. Cambios en ArGON (Base44)
+
+| Cambio | Detalle |
+|---|---|
+| **Nuevas funciones con clave del worker** | `ingestProjects` (lista de proyectos y versiones para la app), `ingestManifest` (packing list esperado), `ingestReport` (Rocky informa de archivos recibidos y verificados) |
+| **Nueva entidad `ProjectFile`** | `project_id`, `version_id`, `slot` (casilla del packing list), `rel_path`, `size`, `sha256`, `status`, `uploaded_by`, `received_at`, `qc` |
+| **Sustituir la forma B** | `UploadSrtDialog` y `PdfCueImport` dejan de subir a Base44: eligen un archivo que ya está en Rocky (lista de `ProjectFile`) y lo leen por la red local, como ya se hace con visión y cast |
+| **Sustituir la forma A** | `media_proxy_path`, `audio_path` y `cast_sheet_path` se rellenan solos al recibir el archivo en su casilla (se puede seguir corrigiendo a mano) |
+| **Forma C** | Los importadores (EDL, créditos, cast, cue sheets) siguen interpretando en el navegador, pero leen el archivo **desde Rocky**, y el original queda guardado en `05-DOCS/` |
+| **Vista "Packing list"** | En el proyecto, la misma lista que ve la app de Mac |
+
+## 7. Cambios en Rocky
+- Servicio **ingest** en la red local (HTTPS + tus), con estas tareas: recibir, verificar
+  SHA‑256, mover a la casilla, actualizar `MANIFEST.json` y llamar a `ingestReport`.
+- Servir por la red local la lectura de los archivos del proyecto (como ya sirve thumbs y
+  visión), para que el navegador lea SRT, EDL, PDF, etc. sin subirlos a Internet.
+
+## 8. Plan por fases (cuidando los créditos de Base44)
+
+**Nota sobre créditos:** los cambios que hago editando el código de ArGON directamente **no
+consumen créditos del constructor de IA de Base44**. Solo los consume pedir cambios al chat
+del constructor. La app de Mac y el servicio de Rocky viven fuera de Base44.
+
+| Fase | Qué | Dónde |
+|---|---|---|
+| 1 | Estructura de carpetas + `MANIFEST.json` + servicio ingest básico (recibir, verificar, ordenar) | Rocky |
+| 2 | App macOS v1: abrir proyecto, arrastrar, enviar, packing list | Mac (repo propio) |
+| 3 | Entidad `ProjectFile` + funciones `ingest*` + vista Packing list | ArGON (edición directa) |
+| 4 | Migrar SRT y cue sheets PDF a "archivo en Rocky"; autocompletar rutas; guardar originales de los importadores | ArGON (edición directa) |
+| 5 | Conectar el packing list con `audio_qc`, `picture_qc`, `ancillary_qc` y con el CPP | ArGON + Rocky |
+
+## 9. Decisiones abiertas
+1. ¿Los operadores están siempre en la red de la oficina, o también envían desde fuera (VPN)?
+2. ¿Los Mac tienen hoy montado el QNAP/Rocky por SMB? Si es así, la app puede copiar por
+   SMB en lugar de tus; es más simple, pero no se puede reanudar.
+3. ¿SwiftUI nativo o Electron/Tauri? ¿Hay un Mac con Xcode y una cuenta de Apple Developer
+   para firmar la app?
+4. ¿Los archivos ya subidos a Base44 (SRT, PDF de cue sheets) se migran a Rocky, o solo se
+   cambia el flujo para lo nuevo?
