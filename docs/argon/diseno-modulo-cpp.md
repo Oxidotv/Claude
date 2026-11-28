@@ -57,7 +57,7 @@ contrato y el trabajo pesado lo hace Rocky.
 `missingData`, `createWorkerJob` y `workerFinish` para estos tres tipos.
 
 ### 3.2 Nuevas entidades
-- **`CppPackage`**: `work_id`, `version_id`, `package_name` (Título_ISAN), `cpp_key`
+- **`CppPackage`**: `work_id`, `version_id`, `package_name` (Título + ISAN; ver §7 sobre el guion bajo), `cpp_key`
   (ruta relativa en Rocky), `state` (draft|built|valid|invalid|archived),
   `profile`, `last_validation_at`, `last_fixity_at`, `fixity_ok`, `subpackages[]`,
   `total_bytes`, `storage_locations[]` (LTO‑045, NAS…).
@@ -110,3 +110,59 @@ Activar **CPP Package** y **Fixity** en `SidebarNav.jsx`:
   es MIT.
 - **Norma oficial:** hay que comprar EN 17650 y CEN/TR 17862 para cerrar los detalles de
   conformidad.
+
+## 7. Lo que aporta el informe CST/VDM "Rapport du projet CPP-XSD" (2 jul. 2024)
+
+**Autores:** CST (Hans-Nikolas Locher, redactor de la EN 17650 y convenor del TC 36/WG 4;
+Widad Amara) y el laboratorio VDM (Yan Rocheteau, Daniel Borenstein, ex CNC, enlace con las
+filmotecas en el CEN/TC 457). Validado en un entorno real con StudioCanal.
+
+### Hechos que afectan a ArGON
+1. **Dos niveles de validación**, ambos necesarios: XSD (METS/EBUCore/PREMIS) y Schematron
+   (CaPPuSChIno), porque la norma añade restricciones propias que el XSD no detecta. Ejemplo
+   del informe: `formatName="container_Format"` pasa el XSD de EBUCore, pero Schematron
+   lo rechaza (Table 55 exige `containerFormat`).
+   → `cpp_validate` debe ejecutar **las dos** validaciones.
+2. **Perfiles de formatos.** Con el perfil "conservación a largo plazo", la lista de formatos
+   es **cerrada**: DCP; IMF App #2e, #4, #5; secuencias DPX/TIFF/EXR; ficheros de sonido;
+   subtítulos DC, STL e IMSC.1. Con los demás perfiles, la lista es abierta (ficheros ProRes,
+   etc.).
+   → ArGON debe avisar antes de `cpp_build` si una fuente no está permitida en el perfil
+   elegido.
+3. **Identificación según EN 15744** (conjunto mínimo de metadatos de obra cinematográfica),
+   en EBUCore descriptivo, para la obra y para cada versión. EN 15907 amplía ese conjunto.
+   → `Work`/`WorkVersion` deben cubrir los campos de EN 15744.
+4. **El mapeo de metadatos es el núcleo del trabajo.** VDM lo resolvió con una tabla
+   campo → XPath EBUCore → obligatorio/opcional → valores permitidos, partiendo de su MAM
+   (mediaspot). → ArGON necesita **su propia tabla de mapeo** (entidades ArGON → descMD
+   obra/variante y techMD), y para eso hace falta el texto de la norma.
+5. **El guion bajo en el nombre de la carpeta raíz está prohibido** (cláusula 6.3.2). La CST
+   lo considera un error y propone permitirlo. → En ArGON, `package_name` **sin `_`**
+   mientras la norma no cambie (cenpackager usa `Titulo_ISAN` en su ejemplo, y eso
+   incumple la norma estricta).
+6. **PREMIS:** el informe trae dos ejemplos.
+   - Mínimo: conservar el nombre original del fichero (`premis:originalName`).
+   - Completo: escaneo de una bobina, con entidad intelectual → representación física
+     (soporte triacetato, metros, número de bobinas) → representación digital
+     (`imagePackage_<uuid>`), evento `digitization` y agentes (software, laboratorio,
+     operador).
+   → Es el modelo para `CppEvent` y para `digiProvMD`.
+7. **Erratas de la norma**, recogidas en el anexo 1 como enmiendas propuestas a AFNOR:
+   - XPath con `/` sobrante en 8.3.4.2;
+   - XPath de `ancillaryData`/`data` sin `mets:div` en 8.4.4.8 y 8.4.4.9;
+   - título erróneo en 8.4.4.1 (es `<metsHdr>`, no `<mets>`);
+   - Table 9 y Table 11: ancillary, playlist y checker reports deberían ser 0..1;
+   - Table 41: falta `<format>` en Image Package;
+   - Table 48: `normalPlayTime` y `editUnitNumber` son excluyentes;
+   - Table 63: la errata `componetizedType`;
+   - Table 36: cast y credits deberían ser obligatorios.
+   → Son exactamente las desviaciones del **perfil CST**; refuerzan elegirlo por defecto.
+8. **Herramienta "todo en uno" pendiente:** la CST anuncia que juntará XSD y Schematron en
+   una sola herramienta open source (al estilo de Photon de Netflix para IMF), y también un
+   registro de metadatos operado por la CST con apoyo del CNC.
+   → Hay que vigilar el GitLab `cst-cpp`.
+
+### ¿Sustituye a la norma?
+No. El informe explica el *cómo* y las erratas, pero no contiene las tablas de campos de
+EBUCore descriptivo (obra/variante) ni la lista completa de restricciones. Para el mapeo del
+punto 4 siguen haciendo falta **EN 17650** y **CEN/TR 17862**, y conviene también **EN 15744**.
