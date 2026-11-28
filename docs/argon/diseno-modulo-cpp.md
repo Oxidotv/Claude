@@ -1,0 +1,112 @@
+# ArGON · Diseño del módulo CPP Package (EN 17650 + CaPPuSChIno)
+
+*2026-11-28 · Borrador para revisión*
+
+## 1. Punto de partida (lo que ya existe en ArGON)
+
+ArGON (app Base44 `6af495c77205808389eabdd8`, TanStack Start) ya separa dos papeles:
+
+- **Base44** guarda los metadatos y gestiona la interfaz y la cola de trabajos.
+- **Rocky** (el servidor on‑premise de la oficina) procesa todo lo que toca media.
+
+El contrato con el worker ya está construido y probado:
+
+| Pieza | Dónde | Qué hace |
+|---|---|---|
+| `WorkerJob` | `base44/entities/WorkerJob.jsonc` | Cola: `type`, `status` (queued→running→done/failed/cancelled), `params`, `progress`, `result` |
+| `createWorkerJob` | función de backend | El usuario encola un trabajo. El trabajo lleva solo rutas y datos técnicos |
+| `workerPull` | función de backend | Rocky pide trabajo (`X-Worker-Key` = secreto `CCSL_WORKER_KEY`). El reclamo es atómico |
+| `workerProgress` | función de backend | Latido y % de avance. Sin latido en 15 min, el trabajo se marca como fallido |
+| `workerFinish` | función de backend | Rocky cierra el trabajo y devuelve solo **claves/rutas relativas**, nunca contenido |
+
+Las reglas de diseño que ya sigue ArGON encajan con la preservación:
+- La conexión siempre la abre el worker, nunca la app.
+- La media y los textos nunca salen de la oficina.
+- Base44 solo guarda rutas relativas del servidor (`mediaKey`, con protección contra `..`).
+
+En la barra lateral, **CPP Package**, **Fixity**, **Provenance**, **Inventory** y **Storage**
+ya aparecen como "Coming soon".
+
+**Conclusión:** el CPP no requiere arquitectura nueva. Se añaden tipos de trabajo al mismo
+contrato y el trabajo pesado lo hace Rocky.
+
+## 2. Reparto de responsabilidades
+
+| Base44 (ArGON) | Rocky (worker) |
+|---|---|
+| Obra (`Work`), versión (`WorkVersion`), cast, créditos, música y subtítulos, que son la fuente del descMD EBUCore | Lee la media desde el almacenamiento local, NAS o LTO |
+| Botón "Crear CPP" / "Validar" / "Verificar fixity" | Ejecuta **cenpackager** (Python + mediainfo): estructura del paquete, METS, techMD EBUCore y SHA‑256 |
+| Exporta el descMD de obra y variante como JSON o XML (generado en una función de backend, porque es texto pequeño) | Ejecuta **CaPPuSChIno** (Docker/Podman, Saxon + SchXslt) sobre cada XML y genera el informe SVRL |
+| Guarda el estado, el resumen de validación, el árbol de subpaquetes y las rutas | Guarda el SVRL en `checkerReports/` y el evento PREMIS en `digiProvMD` |
+| Muestra los fallos de validación por regla | Recalcula periódicamente los SHA‑256 del paquete contra los packing lists |
+
+## 3. Cambios en Base44
+
+### 3.1 Nuevos tipos de `WorkerJob.type`
+- `cpp_build`: crea o actualiza el CPP de una versión.
+  `params: { work_id, version_id, cpp_root, package_name, sources: [{ path, subpackage_type }], descmd_work_key, descmd_variant_key }`
+  `result: { cpp_key, subpackages: [{ type, uuid, files, bytes }], total_bytes }`
+- `cpp_validate`: ejecuta CaPPuSChIno sobre un CPP existente.
+  `params: { cpp_key, profile: "cst" | "strict" }`
+  `result: { valid, failed_asserts, report_key, files: [{ type, path, failed }] }`
+- `fixity`: verificación de integridad.
+  `params: { cpp_key }`
+  `result: { checked, mismatched: [paths], missing: [paths], seconds }`
+
+`workerPull` ya acepta cualquier tipo que pida el worker. Hay que ampliar
+`missingData`, `createWorkerJob` y `workerFinish` para estos tres tipos.
+
+### 3.2 Nuevas entidades
+- **`CppPackage`**: `work_id`, `version_id`, `package_name` (Título_ISAN), `cpp_key`
+  (ruta relativa en Rocky), `state` (draft|built|valid|invalid|archived),
+  `profile`, `last_validation_at`, `last_fixity_at`, `fixity_ok`, `subpackages[]`,
+  `total_bytes`, `storage_locations[]` (LTO‑045, NAS…).
+- **`CppEvent`** (procedencia/PREMIS resumido): `package_id`, `type` (ingest|validation|
+  fixity|migration|replication), `outcome`, `job_id`, `agent` (worker_id/usuario), `at`,
+  `report_key`.
+- **`Work`**: añadir `isan` / `eidr` (en el CPP, el nombre del paquete lleva el ISAN).
+
+### 3.3 Interfaz
+Activar **CPP Package** y **Fixity** en `SidebarNav.jsx`:
+- Lista de paquetes por obra.
+- Detalle de cada paquete: árbol de subpaquetes, estado de validación (aserciones fallidas
+  agrupadas por fichero) e historial de `CppEvent`.
+- Botones que encolan `cpp_build`, `cpp_validate` y `fixity`.
+
+## 4. Cambios en Rocky (worker)
+
+1. Instalar `mediainfo`, Python 3 con `lxml` y `python-magic`, y **cenpackager** (MIT,
+   gitlab.com/cen-pt457/cenpackager).
+2. Construir la imagen de **CaPPuSChIno** (MIT, gitlab.com/cst-cpp/cappuschino), fijando
+   la versión (`/opt/cappuschino/VERSION`), y ejecutarla con Podman:
+   `podman run -v <cpp>:/mnt cappuschino -t preservationPackingList preservationPackingList.xml`
+3. Añadir al worker actual los manejadores de `cpp_build`, `cpp_validate` y `fixity`, con el
+   mismo bucle pull → progress → finish que los trabajos existentes.
+4. Programar `fixity` con un timer de systemd que encole trabajos o los procese directamente.
+
+## 5. Flujo de punta a punta
+1. El usuario abre una obra/versión y pulsa **Crear CPP**. ArGON valida que haya ISAN y
+   rutas de media, crea el `CppPackage` (draft) y encola `cpp_build`.
+2. Rocky hace `workerPull`, descarga el descMD que ArGON genera desde sus entidades y ejecuta
+   cenpackager:
+   - `-c` crea el paquete;
+   - `-a` añade cada fuente (DCP/IMF como `componentizedPackage`, secuencias como
+     `imagePackage`, WAV como `soundPackage`, subtítulos como `timedTextPackage`, y
+     guiones y contratos como `extraPackage`).
+3. Rocky encadena `cpp_validate`, que ejecuta CaPPuSChIno sobre todos los XML, y guarda el
+   SVRL dentro del CPP.
+4. Rocky llama a `workerFinish` con las rutas y el resumen. ArGON pasa el paquete a
+   `valid`/`invalid` y crea los `CppEvent`.
+5. A partir de ahí, `fixity` periódico. Cualquier discrepancia marca `fixity_ok = false`
+   y genera una alerta.
+
+## 6. Decisiones abiertas
+- **Perfil de validación por defecto:** el perfil CST (playlists opcionales, cast y créditos
+  obligatorios) o la norma estricta. Recomiendo **CST**, porque coincide con lo que ArGON ya
+  captura (cast y créditos).
+- **Dónde viven los CPP:** en Rocky, en un NAS o directamente en LTO (LTFS).
+- **Construcción:** el CPP puede generarse con cenpackager (Python) o con un empaquetador
+  propio. Recomiendo **cenpackager** primero, porque es la referencia oficial y su licencia
+  es MIT.
+- **Norma oficial:** hay que comprar EN 17650 y CEN/TR 17862 para cerrar los detalles de
+  conformidad.
