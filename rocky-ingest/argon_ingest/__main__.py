@@ -5,6 +5,10 @@
   python3 -m argon_ingest init <project_id>     crea la estructura de carpetas del proyecto
   python3 -m argon_ingest rescan <project_id>   registra archivos copiados a mano
   python3 -m argon_ingest verify <project_id>   fixity: recalcula los SHA-256 del proyecto
+  python3 -m argon_ingest adopt <project_id> <slot> <archivo>... [--link] [--lang es-MX]
+        registra archivos que YA están en Rocky sin volver a enviarlos. Los mueve a su casilla;
+        con --link deja el original donde está (enlace duro, sin ocupar espacio extra).
+        Ej.: adopt <id> picture_proxy /mnt/media/35D/35D_PROXY_TC.mov --link
 """
 
 import json
@@ -50,6 +54,17 @@ def main(argv=None):
         print(json.dumps(list(ingest.projects(refresh=True).values()), indent=2, ensure_ascii=False))
     elif command == "inbox":
         inbox_loop(ingest, config, once="--once" in argv)
+    elif command == "adopt" and len(argv) > 3:
+        args = argv[1:]
+        link = "--link" in args
+        language = ""
+        if "--lang" in args:
+            index = args.index("--lang")
+            language = args[index + 1] if index + 1 < len(args) else ""
+            del args[index:index + 2]
+        args = [arg for arg in args if arg != "--link"]
+        result = ingest.adopt(args[0], args[1], args[2:], link=link, language=language)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
     elif command in ("init", "rescan", "verify") and len(argv) > 1:
         result = getattr(ingest, command)(argv[1])
         print(json.dumps(result, indent=2, ensure_ascii=False))

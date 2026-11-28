@@ -178,6 +178,36 @@ class RescanVerifyTests(Base):
         self.assertEqual(problems[0]["status"], "rejected")
 
 
+class AdoptTests(Base):
+    def existing(self, rel, data):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def test_adopt_moves_existing_file_and_updates_project_path(self):
+        old = self.existing("35D/35D_PROXY_TC.mov", b"quicktime")
+        [record] = self.ingest.adopt("p1", "picture_proxy", [old])
+        self.assertEqual(record["rel_path"], "01-PICTURE/PROXY/35D-PROXY-TC.mov")
+        self.assertFalse(os.path.exists(old))
+        self.assertTrue(record["abs_path"].endswith("35DIAS/01-PICTURE/PROXY/35D-PROXY-TC.mov"))
+        self.assertEqual(record["source"], "manual")
+        self.assertEqual(self.argon.reports[0][1][0]["sha256"], sha(b"quicktime"))
+
+    def test_adopt_link_keeps_original(self):
+        old = self.existing("35D/35D_DIALOGUE.wav", b"wav")
+        [record] = self.ingest.adopt("p1", "sound_dialogue", [old], link=True)
+        self.assertTrue(os.path.exists(old))
+        self.assertEqual(os.stat(old).st_ino, os.stat(record["abs_path"]).st_ino)
+
+    def test_adopt_refuses_files_outside_media_root(self):
+        outside = os.path.join(self.tmp, "x.mov")
+        open(outside, "wb").close()
+        with self.assertRaises(IngestError):
+            self.ingest.adopt("p1", "picture_proxy", [outside])
+
+
 class InitTests(Base):
     def test_init_creates_slot_folders(self):
         created = self.ingest.init("p1")

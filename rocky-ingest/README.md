@@ -53,7 +53,10 @@ Comandos útiles (con las variables de `/etc/argon-ingest.env` cargadas):
 ```bash
 python3 -m argon_ingest projects             # proyectos de ArGON con carpeta en Rocky
 python3 -m argon_ingest init <project_id>    # crea la estructura de carpetas
-python3 -m argon_ingest rescan <project_id>  # registra archivos copiados a mano
+python3 -m argon_ingest rescan <project_id>  # registra archivos copiados a mano en las casillas
+# Archivos que YA están en Rocky en otra ruta (p. ej. el proxy de antes): sin volver a enviarlos
+python3 -m argon_ingest adopt <project_id> picture_proxy /mnt/media/35D/35D_PROXY_TC.mov --link
+python3 -m argon_ingest adopt <project_id> subs /mnt/media/35D/subs/*.srt --lang es-MX
 python3 -m argon_ingest verify <project_id>  # fixity
 python3 -m argon_ingest inbox --once         # procesa ya las entregas de Media Shuttle
 ```

@@ -131,6 +131,35 @@ class Ingest:
         log.info("received %s/%s (%s bytes) from %s", store.server_folder, rel_path, size, uploaded_by or source)
         return record
 
+    # ---------- archivos que ya están en Rocky ----------
+    def adopt(self, project_id, slot_id, paths, link=False, language="", operator=""):
+        """Registra archivos que YA están en Rocky (p. ej. el proxy que se copió a mano antes de
+        ArGON Ingest) sin transferirlos por la red. Por defecto se MUEVEN a su casilla (instantáneo
+        en el mismo volumen); con link=True se deja el original donde estaba y se crea un enlace
+        duro en la casilla (mismo contenido, sin ocupar espacio extra)."""
+        media_root = os.path.realpath(self.config.media_root)
+        store = self.store(project_id)
+        store.ensure()
+        results = []
+        for raw in paths:
+            path = os.path.realpath(raw)
+            if not path.startswith(media_root + os.sep):
+                raise IngestError(400, f"{raw} is outside {media_root}")
+            if not os.path.isfile(path):
+                raise IngestError(404, f"{raw} is not a file")
+            source = path
+            if link:
+                staging = store.abs(f"{INBOX}/.adopt-{int(time.time() * 1000)}-{os.path.basename(path)}")
+                try:
+                    os.link(path, staging)
+                except OSError as error:
+                    raise IngestError(409, f"Cannot hard-link {raw} (different volume?): {error}") from None
+                source = staging
+            results.append(self.receive(project_id, slot_id, source, os.path.basename(path),
+                                        language=language, uploaded_by=operator or "adopt on Rocky",
+                                        source="manual"))
+        return results
+
     # ---------- Media Shuttle: 00-INBOX ----------
     def process_inbox(self, project_id, now=None):
         """Procesa las entregas estables de <proyecto>/00-INBOX/<entrega>/ que traen CHECKSUMS.sha256."""
