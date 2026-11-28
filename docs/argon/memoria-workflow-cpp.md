@@ -197,11 +197,36 @@ no inventar un formato propio.**
 **Cuándo tendría sentido algo propio:** solo para lo que el CPP no cubre (por ejemplo, el
 inventario de producción previo a la preservación) y siempre **exportable** al CPP.
 
-> **Matiz:** decir que nadie en América ha hecho algo así es una premisa que no he verificado.
-> Hay prácticas consolidadas en EE. UU. (Library of Congress, el informe *Digital Dilemma*
-> de la Academy, IMF para másters) y en las cinematecas latinoamericanas, aunque no he
-> encontrado implementaciones públicas de la EN 17650 en el continente. Conviene comprobarlo
-> antes de usarlo como argumento comercial.
+> **Verificación (2026-11-28)** de las referencias americanas:
+> - **Library of Congress (LoC):**
+>   - Es la **agencia gestora de PREMIS**, que la EN 17650 usa para la procedencia.
+>   - Su **Recommended Formats Statement** (2025‑2026) recoge la obra cinematográfica final
+>     y lista **IMF (SMPTE)** como formato preferido para vídeo en fichero.
+>   - La LoC orienta qué *formatos* son preferibles, pero **no define un paquete de
+>     preservación de obra** equivalente al CPP.
+>   - Pendiente de confirmar en la fuente oficial: que la LoC mantiene también METS.
+> - **Academy, *The Digital Dilemma*:**
+>   - El informe de 2007 (Science and Technology Council) concluyó que *no existe un formato
+>     o proceso de máster digital de archivo con la longevidad del fotoquímico*.
+>   - *Digital Dilemma 2* (con el NDIIPP de la LoC) se centró en cineastas independientes,
+>     documentalistas y archivos sin ánimo de lucro.
+>   - Son **diagnósticos**, no formatos.
+> - **Academy Digital Source Master (ADSM):**
+>   - Es la respuesta práctica de la Academy: un máster de archivo basado en **IMF
+>     Application #5 / ACES (SMPTE ST 2067‑50)**, con más restricciones (información ACES
+>     obligatoria, LMT y metadatos sidecar).
+>   - Es lo más cercano en EE. UU., pero **cubre el máster de imagen, no la obra completa**
+>     con documentación, procedencia y versiones como el CPP.
+>   - Las fuentes son de 2018–2019 y no he confirmado su estado actual.
+>   - **Encaja dentro del CPP**: un IMF App #5 entra como `componentizedPackage`.
+> - **EN 17650 en América:** no he encontrado implementaciones públicas en EE. UU., México,
+>   Brasil, Canadá ni Argentina. La norma sí se vende en EE. UU. a través de **ANSI**
+>   (edición DIN).
+>
+> **Conclusión:** la premisa se sostiene con matices. En América existen diagnósticos (LoC y
+> la Academy) y un máster de imagen de archivo (ADSM/IMF), pero **no hay un paquete de
+> preservación de obra completa en uso**. Argumento comercial preciso: *"primer servicio
+> operativo en América de preservación conforme a EN 17650, compatible con IMF/ADSM"*.
 
 ## 9. Pendientes
 
