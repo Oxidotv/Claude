@@ -1,0 +1,713 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de ArGON v0.3</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --accent:#0f5b78; --soft:#eef4f7; --warn:#8a4b00; --warnbg:#fff4e0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; background:#fff; }
+  .cover { height: 250mm; display:flex; flex-direction:column; justify-content:space-between; page-break-after: always; }
+  .cover .brand { font-size: 11pt; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .cover h1 { font-size: 30pt; line-height:1.1; margin: 0 0 6mm; }
+  .cover .sub { font-size: 13pt; color: var(--muted); }
+  .cover table { width: auto; }
+  .cover td { border:none; padding: 1mm 6mm 1mm 0; font-size: 10pt; }
+  h2 { font-size: 14pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 1.5mm; margin: 9mm 0 3mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+  p { margin: 0 0 2.5mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.6mm 2mm; text-align: left; vertical-align: top; font-size: 9pt; }
+  th { background: var(--soft); font-weight: 700; }
+  code, .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 8.6pt; }
+  .req { font-weight:700; color: var(--accent); white-space: nowrap; }
+  .opt { color: var(--muted); white-space: nowrap; }
+  .note { background: var(--warnbg); border-left: 3px solid var(--warn); padding: 2mm 3mm; margin: 3mm 0; font-size: 9pt; }
+  .box { background: var(--soft); padding: 2.5mm 3.5mm; margin: 3mm 0; }
+  ul, ol { margin: 0 0 3mm 5mm; padding-left: 3mm; }
+  li { margin-bottom: 1mm; }
+  .sign td { height: 14mm; }
+  .small { font-size: 8.5pt; color: var(--muted); }
+  hr { border:none; }
+  ul { list-style: disc; }
+  ul.chk, li.chk { list-style: none; }
+  td strong { color: var(--accent); }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="brand">OXIDO · ArGON Digital Film Preservation</div>
+  <div><h1>Manual de procesos de ArGON</h1>
+  <div class="sub">Preservación digital de obras cinematográficas · Perfil OXIDO (basado en EN 17650:2022)</div></div>
+  <table>
+    <tr><td><b>Versión</b></td><td>0.3</td></tr>
+    <tr><td><b>Fecha</b></td><td>28 de noviembre de 2026</td></tr>
+    <tr><td><b>Incluye</b></td><td>Roles, alta de obra, imagen y color, sonido, complementarios, CPP, LTO, mantenimiento y glosario</td></tr>
+    <tr><td><b>Uso</b></td><td>Interno OXIDO</td></tr>
+  </table>
+</section><p>Este manual reúne <strong>los procedimientos operativos</strong> de ArGON. Cada capítulo dice qué hacer,
+quién lo hace y dónde queda registrado. El detalle técnico está en los documentos enlazados.</p>
+<table>
+<thead>
+<tr>
+<th>Documento</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>memoria-workflow-cpp.md</code></td>
+<td>Flujo completo del CPP, registro de decisiones y pendientes</td>
+</tr>
+<tr>
+<td><code>diseno-modulo-cpp.md</code></td>
+<td>Diseño técnico: entidades, trabajos de Rocky, almacenamiento y color</td>
+</tr>
+<tr>
+<td><code>protocolo-sonido.md</code></td>
+<td>Protocolo de sonido (fundamentos y reglas del Perfil OXIDO)</td>
+</tr>
+<tr>
+<td><code>entregas/OXIDO-Picture-Delivery-Spec-v0.1.pdf</code></td>
+<td><strong>Para enviar a laboratorios, salas de color, VFX y finishing</strong></td>
+</tr>
+<tr>
+<td><code>entregas/OXIDO-Sound-Delivery-Spec-v0.1.pdf</code></td>
+<td><strong>Para enviar a los estudios de sonido</strong></td>
+</tr>
+<tr>
+<td><code>entregas/OXIDO-Ancillary-Delivery-Spec-v0.1.pdf</code></td>
+<td><strong>Para enviar a productoras y casas de subtitulado (subtítulos, reportes, legales, promo)</strong></td>
+</tr>
+<tr>
+<td><code>investigacion-cpp-en17650.md</code></td>
+<td>Investigación de la norma, cenpackager y CaPPuSChIno</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2>Capítulo 1 · Roles</h2>
+<table>
+<thead>
+<tr>
+<th>Rol</th>
+<th>Responsabilidades en ArGON</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Coordinador de entregas</strong></td>
+<td>Envía las especificaciones a los proveedores, recibe el material y registra las entregas</td>
+</tr>
+<tr>
+<td><strong>Operador de preservación</strong></td>
+<td>Ingesta en el QNAP, lanza los trabajos (QC, CPP, LTO) y corrige los fallos</td>
+</tr>
+<tr>
+<td><strong>Supervisor / QC</strong></td>
+<td>Revisa los informes y aprueba (imagen, color y sonido)</td>
+</tr>
+<tr>
+<td><strong>Administrador</strong></td>
+<td>Configura perfiles, rutas del servidor y usuarios</td>
+</tr>
+</tbody>
+</table>
+<h2>Capítulo 2 · Alta de la obra y de sus versiones</h2>
+<ol>
+<li><strong>Works › Nueva obra:</strong> título, título original, año, director, productora,
+    <strong>ISAN/EIDR</strong>.</li>
+<li>Crear cada <strong>versión</strong>: Theatrical, OTT, Internacional, TV…</li>
+<li>Asignar el <strong>código corto</strong> de la obra (p. ej. <code>MIPELI</code>). Lo usan las nomenclaturas de
+    entrega.</li>
+<li>Indicar los <strong>destinos</strong> de cada versión (cine, plataforma OTT, TV, distribuidor), porque
+    determinan el loudness y los formatos.</li>
+</ol>
+<h2>Capítulo 3 · Entrega y recepción de imagen y color</h2>
+<p><em>(Spec para proveedores: <code>entregas/OXIDO-Picture-Delivery-Spec-v0.1.pdf</code>. Detalle técnico: <code>diseno-modulo-cpp.md</code> §9.)</em></p>
+<h3>3.1 Antes del finishing</h3>
+<ol>
+<li>Enviar la <strong>OXIDO Picture Delivery Spec</strong> con:<ul>
+<li>el código de la obra y las versiones;</li>
+<li>los destinos (cine, OTT, TV) y sus specs vigentes;</li>
+<li>si habrá HDR / Dolby Vision y si el flujo es ACES.</li>
+</ul>
+</li>
+<li>Firmar la hoja de aceptación (sección 10 de la spec).</li>
+</ol>
+<h3>3.2 Recepción</h3>
+<ol>
+<li>Entrega en la estructura <code>01-DSM … 11-DOCS</code> con <code>CHECKSUMS.sha256</code>. Copiar al QNAP
+    verificando los checksums.</li>
+<li>Registrar en ArGON los masters de la versión y el <strong><code>ColorPipeline</code></strong> (kit de color).</li>
+<li>Lanzar <strong><code>picture_qc</code></strong> (Rocky). Comprueba:<ul>
+<li>formato, resolución, bits, espacio de color y fps;</li>
+<li>secuencia sin huecos ni duplicados;</li>
+<li>número de cuadros coherente con el CCSL y el sonido;</li>
+<li>negros y flashes, niveles y metadatos HDR;</li>
+<li>validación IMF (Photon) y DCP (ClairMeta);</li>
+<li>textless contra el máster;</li>
+<li>fotogramas de referencia de color;</li>
+<li>checksums.</li>
+</ul>
+</li>
+</ol>
+<h3>3.3 Checklist mínima por versión</h3>
+<ul>
+<li class="chk">☐ Máster fuente sin compresión (DPX/TIFF/EXR)</li>
+<li class="chk">☐ Textless con lista de eventos</li>
+<li class="chk">☐ IMF App #2E (o #5 si es ACES)</li>
+<li class="chk">☐ DCP SMPTE sin cifrar (si hay cine)</li>
+<li class="chk">☐ HDR + metadatos / SDR derivado (si existen)</li>
+<li class="chk">☐ Kit de reconstrucción de color completo</li>
+<li class="chk">☐ EDL/AAF/XML de conformado, lista de VFX e informe de QC del laboratorio</li>
+<li class="chk">☐ <code>picture_qc</code> aprobado y color aprobado (colorista / DF / director)</li>
+</ul>
+<h2>Capítulo 4 · Entrega y recepción de sonido</h2>
+<h3>4.1 Antes de la mezcla</h3>
+<ol>
+<li>Enviar al estudio de sonido la <strong>OXIDO Sound Delivery Spec</strong> (PDF) junto con:<ul>
+<li>el código de la obra y los nombres de las versiones;</li>
+<li>los <strong>destinos y sus especificaciones vigentes</strong> (plataformas OTT, TV, cine);</li>
+<li>si la obra tendrá <strong>Dolby Atmos</strong>. Cuando lo haya, se exige siempre ADM BWF, el
+ <em>master file set</em>, los re‑renders y los datos de renderizado.</li>
+</ul>
+</li>
+<li>Firmar la hoja de aceptación (sección 11 de la spec). Cualquier desviación se acuerda por
+    escrito <strong>antes</strong> de la entrega.</li>
+</ol>
+<h3>4.2 Recepción</h3>
+<ol>
+<li>El estudio entrega en la estructura <code>01-PRINTMASTER … 11-DOCS</code> con <code>CHECKSUMS.sha256</code>.</li>
+<li>El operador copia la entrega al QNAP, verificando los checksums al copiar.</li>
+<li>En ArGON, en la versión correspondiente, registrar cada <strong>entregable de sonido</strong>
+    (<code>SoundDeliverable</code>): tipo, idioma, formato, layout, TC, ficha de monitoreo y loudness.</li>
+<li>Lanzar <strong><code>audio_qc</code></strong> (Rocky). Comprueba formato, duración/TC, loudness y True Peak,
+    canales, fase, suma de stems, M&amp;E sin diálogo e integridad.</li>
+</ol>
+<h3>4.3 Resultado del QC</h3>
+<ul>
+<li><strong>Aceptado:</strong> el supervisor de sonido u OXIDO aprueba, y queda registrado quién y cuándo.</li>
+<li><strong>Avisos:</strong> revisión <strong>manual</strong> obligatoria (p. ej. posible voz en el M&amp;E). Se documenta la
+  decisión.</li>
+<li><strong>Rechazado:</strong> se envía el informe de QC al estudio, que reenvía <strong>solo los ficheros
+  afectados</strong>.</li>
+</ul>
+<h3>4.4 Checklist mínima por versión (Perfil OXIDO, reglas S1–S4)</h3>
+<ul>
+<li class="chk">☐ Printmaster en cada formato entregado (5.1 / 7.1 / 2.0)</li>
+<li class="chk">☐ Stems DME (+ Foley si va aparte)</li>
+<li class="chk">☐ M&amp;E completo (5.1 y 2.0)</li>
+<li class="chk">☐ Diálogo limpio</li>
+<li class="chk">☐ Atmos, si existe: ADM BWF + master file set + re‑renders (7.1.4/7.1/5.1/2.0) +
+      datos de renderizado</li>
+<li class="chk">☐ Doblajes, audiodescripción y alternativas, si existen</li>
+<li class="chk">☐ Ficha de monitoreo y loudness por mezcla</li>
+<li class="chk">☐ Cue sheet musical y licencias (desde el módulo de Música de ArGON)</li>
+<li class="chk">☐ <code>audio_qc</code> aprobado</li>
+</ul>
+<h2>Capítulo 4b · Subtítulos, reportes y materiales complementarios</h2>
+<p><em>(Spec para proveedores: <code>entregas/OXIDO-Ancillary-Delivery-Spec-v0.1.pdf</code>.)</em></p>
+<ol>
+<li>Enviar la <strong>OXIDO Ancillary Delivery Spec</strong> a la productora y a la casa de subtitulado o
+    accesibilidad.</li>
+<li><strong>Desde ArGON</strong> (fuente válida): CCSL, cast, créditos, cue sheet musical y subtítulos
+    revisados con las reglas de QC de ArGON. Exportarlos en PDF/A + XLSX/CSV.</li>
+<li><strong>Recibir del proveedor:</strong><ul>
+<li>subtítulos por idioma (IMSC1; FN, SDH/CC y DCST si aplican);</li>
+<li>lista de diálogos, informes de QC, EDL/AAF;</li>
+<li>reportes de rodaje y guion;</li>
+<li>documentación legal, ficha y sinopsis, key art, stills y tráiler;</li>
+<li>memo de entrega con checksums.</li>
+</ul>
+</li>
+<li>Lanzar <strong><code>ancillary_qc</code></strong>. Comprueba:<ul>
+<li>inventario contra el memo;</li>
+<li>PDF/A válido (veraPDF), TTML válido;</li>
+<li>sincronía y reglas de los subtítulos;</li>
+<li>coherencia de versión entre CCSL, diálogos, créditos y cue sheet;</li>
+<li>checksums.</li>
+</ul>
+</li>
+<li>Los documentos <strong>legales</strong> se marcan como de acceso restringido.</li>
+</ol>
+<h3>Checklist mínima por versión</h3>
+<ul>
+<li class="chk">☐ Subtítulos por idioma entregado (+ FN, SDH/CC si aplica)</li>
+<li class="chk">☐ CCSL, lista de diálogos, créditos, cast y cue sheet (ArGON)</li>
+<li class="chk">☐ Informes de QC de imagen, sonido y subtítulos</li>
+<li class="chk">☐ EDL/AAF/XML final y lista de VFX</li>
+<li class="chk">☐ Cadena de titularidad y licencias de música (y de archivo si existe)</li>
+<li class="chk">☐ Ficha de la obra (EN 15744) y sinopsis</li>
+<li class="chk">☐ Memo de entrega con checksums</li>
+<li class="chk">☐ <code>ancillary_qc</code> aprobado</li>
+</ul>
+<h2>Capítulo 5 · Construcción y validación del CPP</h2>
+<ol>
+<li>Con imagen y color, sonido y complementarios aprobados (capítulos 3, 4 y 4b), pulsar <strong>Crear CPP</strong> en la versión. Rocky ejecuta
+    <code>cpp_build</code>.</li>
+<li>Rocky ejecuta <strong><code>cpp_validate</code></strong> (XSD + CaPPuSChIno, perfil CST).</li>
+<li>Revisar los fallos por fichero y regla. Corregir y volver a construir.</li>
+<li>El supervisor <strong>aprueba</strong> el paquete.</li>
+</ol>
+<h2>Capítulo 6 · Resguardo en LTO</h2>
+<ol>
+<li>Lanzar <strong><code>lto_write</code></strong>: dos cintas LTO‑9 (A y B) en LTFS, con verificación de lectura.</li>
+<li>Registrar los códigos de barras y las ubicaciones: la cinta A en la bóveda de OXIDO; la
+    B fuera del edificio o con el socio.</li>
+<li>El paquete pasa a <code>archived</code>.</li>
+</ol>
+<h2>Capítulo 7 · Mantenimiento</h2>
+<ul>
+<li><strong>Fixity:</strong> QNAP mensual; LTO anual. Una discrepancia genera una alerta y se restaura
+  desde la otra copia.</li>
+<li><strong>Migración:</strong> cada 1–2 generaciones LTO, registrada como evento <code>migration</code>.</li>
+<li><strong>Acceso:</strong> restaurar el CPP o generar entregas derivadas (DCP/IMF/mezclas por destino) a
+  partir de las playlists.</li>
+</ul>
+<h2>Capítulo 8 · Control de versiones del manual</h2>
+<table>
+<thead>
+<tr>
+<th>Versión</th>
+<th>Fecha</th>
+<th>Cambios</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.1</td>
+<td>2026-11-28</td>
+<td>Primera versión: alta, imagen/color, sonido (con Atmos y destinos OTT/tradicionales), CPP, LTO y mantenimiento</td>
+</tr>
+<tr>
+<td>0.2</td>
+<td>2026-11-28</td>
+<td>Specs de imagen y de complementarios; capítulos 3 y 4b; QC <code>picture_qc</code> y <code>ancillary_qc</code></td>
+</tr>
+<tr>
+<td>0.3</td>
+<td>2026-11-28</td>
+<td>Apéndice A: glosario de términos</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 style="page-break-before:always">Apéndice A · Glosario de términos</h2>
+<p>Términos usados en este manual, en las specs de entrega y en los documentos de diseño, por
+orden alfabético. Entre paréntesis, la norma o fuente de referencia.</p>
+<table>
+<thead>
+<tr>
+<th>Término</th>
+<th>Definición</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>2-pop</strong></td>
+<td>Pitido de un cuadro situado 2 segundos antes del primer cuadro de acción. Sirve para comprobar la sincronía entre imagen y sonido</td>
+</tr>
+<tr>
+<td><strong>AAF</strong></td>
+<td><em>Advanced Authoring Format</em>. Formato de intercambio de proyectos de edición y mezcla (pistas, cortes, automatizaciones) entre programas</td>
+</tr>
+<tr>
+<td><strong>ACES</strong></td>
+<td><em>Academy Color Encoding System</em>. Sistema de gestión de color de la Academy, con espacios de trabajo AP0/AP1 y transformaciones estandarizadas (SMPTE ST 2065)</td>
+</tr>
+<tr>
+<td><strong>ADM / ADM BWF</strong></td>
+<td><em>Audio Definition Model</em> (ITU‑R BS.2076). Metadatos que describen objetos y canales de una mezcla inmersiva. Un ADM BWF es un WAV con esos metadatos: el formato abierto para preservar Atmos</td>
+</tr>
+<tr>
+<td><strong>ADSM</strong></td>
+<td><em>Academy Digital Source Master</em>. Propuesta de la Academy de un máster de archivo basado en IMF App #5 + ACES</td>
+</tr>
+<tr>
+<td><strong>AIP / SIP / DIP</strong></td>
+<td>Paquetes del modelo OAIS: de <strong>archivo</strong>, de <strong>ingesta</strong> y de <strong>difusión</strong>. El CPP funciona como SIP y, con los eventos de preservación, como AIP</td>
+</tr>
+<tr>
+<td><strong>AMF</strong></td>
+<td><em>ACES Metadata File</em>. XML que registra qué transformaciones ACES (IDT, LMT, ODT) se aplicaron a una versión o a un plano</td>
+</tr>
+<tr>
+<td><strong>ancillaryData</strong></td>
+<td>Carpeta del CPP para datos auxiliares (documentos sueltos, informes)</td>
+</tr>
+<tr>
+<td><strong>ArGON</strong></td>
+<td>Plataforma de OXIDO (en Base44) para la gestión y preservación de obras: CCSL, cast, créditos, música, subtítulos y paquetes CPP</td>
+</tr>
+<tr>
+<td><strong>ASC CDL</strong></td>
+<td><em>Color Decision List</em> de la American Society of Cinematographers. Corrección primaria de color (slope, offset, power, saturación) en un formato que no depende del software</td>
+</tr>
+<tr>
+<td><strong>Atmos (Dolby Atmos)</strong></td>
+<td>Formato de sonido inmersivo basado en canales fijos (<em>beds</em>) y objetos con posición en el espacio</td>
+</tr>
+<tr>
+<td><strong>audio_qc / picture_qc / ancillary_qc</strong></td>
+<td>Trabajos de control de calidad automático que ejecuta Rocky al recibir sonido, imagen o complementarios</td>
+</tr>
+<tr>
+<td><strong>Base44</strong></td>
+<td>Plataforma en la nube donde corre ArGON (interfaz, datos y funciones). No almacena media</td>
+</tr>
+<tr>
+<td><strong>BCP‑47</strong></td>
+<td>Norma de códigos de idioma y región (es‑MX, es‑ES, pt‑BR, en‑US)</td>
+</tr>
+<tr>
+<td><strong>bext</strong></td>
+<td>Bloque de metadatos de un Broadcast WAV: descripción, originador, fecha, timecode y loudness</td>
+</tr>
+<tr>
+<td><strong>BWF</strong></td>
+<td><em>Broadcast Wave Format</em> (EBU Tech 3285). WAV con metadatos profesionales. Formato estándar de entrega de sonido</td>
+</tr>
+<tr>
+<td><strong>CaPPuSChIno</strong></td>
+<td>Validador de la CST (licencia MIT) que comprueba con Schematron las reglas de la EN 17650 en los XML del CPP</td>
+</tr>
+<tr>
+<td><strong>CCSL</strong></td>
+<td><em>Combined Continuity &amp; Spotting List</em>. Documento plano a plano con TC, descripción, diálogos, subtítulos, música y créditos. Lo genera ArGON</td>
+</tr>
+<tr>
+<td><strong>CEA‑608/708</strong></td>
+<td>Normas de closed captions para televisión en EE. UU. (fichero SCC como derivado)</td>
+</tr>
+<tr>
+<td><strong>cenpackager</strong></td>
+<td>Software de referencia del CEN (licencia MIT) que construye el CPP</td>
+</tr>
+<tr>
+<td><strong>CEN / CEN/TC 457</strong></td>
+<td>Comité Europeo de Normalización y su comité técnico de preservación de cine digital, autor de la EN 17650</td>
+</tr>
+<tr>
+<td><strong>CHECKSUMS.sha256</strong></td>
+<td>Fichero que acompaña a cada entrega con el SHA‑256 de cada fichero</td>
+</tr>
+<tr>
+<td><strong>CLF</strong></td>
+<td><em>Common LUT Format</em> (Academy). Formato XML abierto para LUTs y transformaciones de color</td>
+</tr>
+<tr>
+<td><strong>Closed captions (CC)</strong></td>
+<td>Subtítulos para personas sordas que el espectador puede activar o desactivar, típicos de la TV de EE. UU.</td>
+</tr>
+<tr>
+<td><strong>componentizedPackage</strong></td>
+<td>Subpaquete del CPP para paquetes compuestos como un DCP o un IMF</td>
+</tr>
+<tr>
+<td><strong>CPL</strong></td>
+<td><em>Composition Playlist</em>. XML de un DCP o IMF que indica qué pistas se reproducen y en qué orden</td>
+</tr>
+<tr>
+<td><strong>CPP</strong></td>
+<td><em>Cinema Preservation Package</em> (EN 17650:2022). Paquete normalizado que reúne una obra, sus versiones, metadatos, procedencia e integridad</td>
+</tr>
+<tr>
+<td><strong>CST</strong></td>
+<td>Commission Supérieure Technique de l'Image et du Son (Francia). Autora de CaPPuSChIno y del informe CPP‑XSD</td>
+</tr>
+<tr>
+<td><strong>Cue sheet</strong></td>
+<td>Lista de las músicas de la obra con títulos, autores, editoriales, usos y duraciones</td>
+</tr>
+<tr>
+<td><strong>DCP</strong></td>
+<td><em>Digital Cinema Package</em> (SMPTE ST 429). Paquete de proyección en sala</td>
+</tr>
+<tr>
+<td><strong>DCST</strong></td>
+<td><em>D‑Cinema Subtitle</em> (SMPTE ST 428‑7). Subtítulos en formato de cine digital</td>
+</tr>
+<tr>
+<td><strong>descMD / techMD / digiProvMD</strong></td>
+<td>Ficheros de metadatos del CPP: <strong>descriptivos</strong> (EBUCore), <strong>técnicos</strong> (EBUCore) y de <strong>procedencia</strong> (PREMIS)</td>
+</tr>
+<tr>
+<td><strong>Dialog‑gated</strong></td>
+<td>Medición de loudness que solo tiene en cuenta los tramos con diálogo (la usan algunas plataformas)</td>
+</tr>
+<tr>
+<td><strong>DME (stems)</strong></td>
+<td>Submezclas de <strong>D</strong>iálogo, <strong>M</strong>úsica y <strong>E</strong>fectos que, sumadas, reproducen la mezcla final</td>
+</tr>
+<tr>
+<td><strong>Dolby Vision</strong></td>
+<td>Formato HDR con metadatos dinámicos por plano (XML)</td>
+</tr>
+<tr>
+<td><strong>DPX</strong></td>
+<td>Formato de secuencia de imágenes (un fichero por cuadro), estándar en cine, de 10 o 16 bit</td>
+</tr>
+<tr>
+<td><strong>DSM</strong></td>
+<td><em>Digital Source Master</em>. Máster de imagen final, etalonado y conformado, en máxima calidad y sin compresión</td>
+</tr>
+<tr>
+<td><strong>E&amp;O</strong></td>
+<td>Seguro de <em>Errors &amp; Omissions</em> que exigen algunos distribuidores</td>
+</tr>
+<tr>
+<td><strong>EBU R128</strong></td>
+<td>Norma europea de loudness para TV: −23 LUFS integrado</td>
+</tr>
+<tr>
+<td><strong>EBUCore</strong></td>
+<td>Esquema de metadatos audiovisuales de la EBU. Se usa en el CPP para metadatos técnicos y descriptivos</td>
+</tr>
+<tr>
+<td><strong>EDL</strong></td>
+<td><em>Edit Decision List</em> (CMX 3600). Lista de cortes con timecodes</td>
+</tr>
+<tr>
+<td><strong>EIDR</strong></td>
+<td><em>Entertainment Identifier Registry</em>. Identificador único de obras y versiones que usan los estudios y plataformas de EE. UU.</td>
+</tr>
+<tr>
+<td><strong>EN 15744 / EN 15907</strong></td>
+<td>Normas europeas de identificación de obras cinematográficas: conjunto mínimo de metadatos y conjunto ampliado</td>
+</tr>
+<tr>
+<td><strong>EN 17650</strong></td>
+<td>Norma europea (2022) que define el Cinema Preservation Package</td>
+</tr>
+<tr>
+<td><strong>EPK</strong></td>
+<td><em>Electronic Press Kit</em>. Material de prensa: entrevistas, making‑of, notas</td>
+</tr>
+<tr>
+<td><strong>EXR (OpenEXR)</strong></td>
+<td>Formato de imagen de alto rango dinámico en coma flotante. Contenedor de archivo ACES (SMPTE ST 2065‑4)</td>
+</tr>
+<tr>
+<td><strong>extraPackage</strong></td>
+<td>Subpaquete del CPP para material complementario (documentos, guiones, kit de color, sesiones)</td>
+</tr>
+<tr>
+<td><strong>Fixity</strong></td>
+<td>Verificación periódica de integridad: se recalculan los hashes y se comparan con los guardados</td>
+</tr>
+<tr>
+<td><strong>Forced narratives (FN)</strong></td>
+<td>Subtítulos que siempre se muestran: diálogos en otro idioma o textos en pantalla</td>
+</tr>
+<tr>
+<td><strong>HDR / SDR</strong></td>
+<td>Alto / estándar rango dinámico. HDR suele ser Rec.2020 PQ; SDR, Rec.709</td>
+</tr>
+<tr>
+<td><strong>IAB</strong></td>
+<td><em>Immersive Audio Bitstream</em> (SMPTE ST 2098‑2). Sonido inmersivo dentro de DCP o IMF</td>
+</tr>
+<tr>
+<td><strong>IDT / ODT / Output Transform</strong></td>
+<td>Transformaciones ACES de <strong>entrada</strong> (cámara a ACES) y de <strong>salida</strong> (ACES a una pantalla concreta)</td>
+</tr>
+<tr>
+<td><strong>IMF</strong></td>
+<td><em>Interoperable Master Format</em> (SMPTE ST 2067). Formato de máster de intercambio. Aplicaciones: #2E (estudio), #4 (cinema mezzanine), #5 (ACES)</td>
+</tr>
+<tr>
+<td><strong>imagePackage</strong></td>
+<td>Subpaquete del CPP para secuencias de imagen (DPX, TIFF, EXR)</td>
+</tr>
+<tr>
+<td><strong>IMSC1 (TTML)</strong></td>
+<td>Perfil de subtítulos del W3C basado en XML. Formato abierto recomendado para preservar subtítulos</td>
+</tr>
+<tr>
+<td><strong>ISAN</strong></td>
+<td><em>International Standard Audiovisual Number</em>. Identificador internacional de obras audiovisuales</td>
+</tr>
+<tr>
+<td><strong>iXML</strong></td>
+<td>Metadatos de grabación (escena, toma, pistas) en los WAV de sonido directo</td>
+</tr>
+<tr>
+<td><strong>Kit de reconstrucción (color / sonido)</strong></td>
+<td>Conjunto de transformaciones, fichas y referencias que permite reproducir en el futuro el color o la mezcla tal como se aprobaron (regla del Perfil OXIDO)</td>
+</tr>
+<tr>
+<td><strong>KDM</strong></td>
+<td><em>Key Delivery Message</em>. Llave para reproducir un DCP cifrado. Las copias de archivo se guardan sin cifrar</td>
+</tr>
+<tr>
+<td><strong>Leq(m)</strong></td>
+<td>Medida de nivel sonoro usada en cine</td>
+</tr>
+<tr>
+<td><strong>LMT</strong></td>
+<td><em>Look Modification Transform</em>. Transformación ACES que aplica el look creativo global</td>
+</tr>
+<tr>
+<td><strong>LoC</strong></td>
+<td><em>Library of Congress</em> (EE. UU.). Agencia gestora de PREMIS; publica recomendaciones de formatos</td>
+</tr>
+<tr>
+<td><strong>Loudness (LUFS / LKFS)</strong></td>
+<td>Sonoridad percibida medida según ITU‑R BS.1770. LUFS y LKFS son la misma unidad</td>
+</tr>
+<tr>
+<td><strong>LRA</strong></td>
+<td><em>Loudness Range</em>. Rango dinámico de sonoridad, en LU</td>
+</tr>
+<tr>
+<td><strong>LTFS</strong></td>
+<td><em>Linear Tape File System</em>. Formato de cinta LTO que permite ver y copiar ficheros como en un disco</td>
+</tr>
+<tr>
+<td><strong>LTO (LTO‑8/9)</strong></td>
+<td>Cintas magnéticas de datos para archivo. LTO‑9: 18 TB nativos por cinta, lee y escribe LTO‑8</td>
+</tr>
+<tr>
+<td><strong>LUT</strong></td>
+<td><em>Look‑Up Table</em>. Tabla que transforma valores de color</td>
+</tr>
+<tr>
+<td><strong>M&amp;E</strong></td>
+<td><em>Music &amp; Effects</em>. Mezcla completa sin diálogo que permite doblar la obra</td>
+</tr>
+<tr>
+<td><strong>mediainfo</strong></td>
+<td>Herramienta que extrae metadatos técnicos de ficheros de media. La usa cenpackager</td>
+</tr>
+<tr>
+<td><strong>METS</strong></td>
+<td>Esquema XML de estructura de objetos digitales. En el CPP describe el paquete y los hashes de cada fichero</td>
+</tr>
+<tr>
+<td><strong>OAIS</strong></td>
+<td><em>Open Archival Information System</em> (ISO 14721). Modelo de referencia de un archivo digital</td>
+</tr>
+<tr>
+<td><strong>OCF</strong></td>
+<td><em>Original Camera Files</em>. Ficheros originales de cámara (ARRIRAW, R3D, X‑OCN…)</td>
+</tr>
+<tr>
+<td><strong>Packing list</strong></td>
+<td>Inventario METS del CPP: <code>preservationPackingList.xml</code> (raíz) y <code>packingList.xml</code> (por subpaquete)</td>
+</tr>
+<tr>
+<td><strong>PDF/A</strong></td>
+<td>Versión de PDF para archivo a largo plazo (ISO 19005)</td>
+</tr>
+<tr>
+<td><strong>Perfil CST</strong></td>
+<td>Variante de validación de CaPPuSChIno que corrige erratas de la EN 17650 (playlists opcionales; cast y créditos obligatorios)</td>
+</tr>
+<tr>
+<td><strong>Perfil OXIDO</strong></td>
+<td>Reglas propias de OXIDO, encima de la EN 17650, sin romperla: kit de color, reglas de sonido S1–S4 y formatos abiertos obligatorios</td>
+</tr>
+<tr>
+<td><strong>Photon / ClairMeta</strong></td>
+<td>Validadores de código abierto para IMF (Photon, de Netflix) y para DCP (ClairMeta)</td>
+</tr>
+<tr>
+<td><strong>Playlist (CPP)</strong></td>
+<td>Fichero que indica qué subpaquetes (imagen, sonido, subtítulos) componen cada versión</td>
+</tr>
+<tr>
+<td><strong>PREMIS</strong></td>
+<td>Diccionario de metadatos de preservación (gestionado por la LoC). En el CPP registra la procedencia: eventos, agentes y objetos</td>
+</tr>
+<tr>
+<td><strong>Printmaster (PM)</strong></td>
+<td>Mezcla final completa de una versión en un formato de canales</td>
+</tr>
+<tr>
+<td><strong>QNAP</strong></td>
+<td>NAS de OXIDO. Zona de trabajo donde Rocky construye y valida los CPP</td>
+</tr>
+<tr>
+<td><strong>Re‑render</strong></td>
+<td>Mezcla de canales fijos (7.1.4, 7.1, 5.1, 2.0) derivada de una mezcla inmersiva</td>
+</tr>
+<tr>
+<td><strong>Regla 3‑2‑1</strong></td>
+<td>Tres copias, en dos soportes distintos, y una de ellas fuera del edificio</td>
+</tr>
+<tr>
+<td><strong>RF64 / BW64</strong></td>
+<td>Extensiones de WAV para ficheros de más de 4 GB (EBU Tech 3306 / ITU‑R BS.2088)</td>
+</tr>
+<tr>
+<td><strong>Rocky</strong></td>
+<td>Servidor on‑premise de OXIDO donde corre el worker de ArGON: procesa media, construye y valida CPP, y escribe LTO</td>
+</tr>
+<tr>
+<td><strong>Schematron</strong></td>
+<td>Lenguaje de reglas para validar XML (ISO/IEC 19757‑3). Lo usa CaPPuSChIno</td>
+</tr>
+<tr>
+<td><strong>SDH</strong></td>
+<td><em>Subtitles for the Deaf and Hard of hearing</em>. Subtítulos para personas sordas, con efectos y hablantes</td>
+</tr>
+<tr>
+<td><strong>SHA‑256</strong></td>
+<td>Función hash que genera una "huella" única de cada fichero para verificar su integridad</td>
+</tr>
+<tr>
+<td><strong>soundPackage</strong></td>
+<td>Subpaquete del CPP para ficheros de sonido</td>
+</tr>
+<tr>
+<td><strong>ST 2086 / MaxCLL / MaxFALL</strong></td>
+<td>Metadatos HDR estáticos: características del display de masterización y luminancias máximas del contenido</td>
+</tr>
+<tr>
+<td><strong>SVRL</strong></td>
+<td><em>Schematron Validation Report Language</em>. Informe de resultados de la validación de CaPPuSChIno</td>
+</tr>
+<tr>
+<td><strong>Textless</strong></td>
+<td>Fondos limpios de los planos que llevan texto en pantalla, para crear versiones en otros idiomas</td>
+</tr>
+<tr>
+<td><strong>timedTextPackage</strong></td>
+<td>Subpaquete del CPP para subtítulos</td>
+</tr>
+<tr>
+<td><strong>TC (timecode)</strong></td>
+<td>Código de tiempo hh:mm:ss:ff que identifica cada cuadro</td>
+</tr>
+<tr>
+<td><strong>Transmittal (memo de entrega)</strong></td>
+<td>Documento del proveedor que lista lo entregado, con versiones y checksums</td>
+</tr>
+<tr>
+<td><strong>True Peak (dBTP)</strong></td>
+<td>Pico real de la señal de audio, incluidos los picos entre muestras</td>
+</tr>
+<tr>
+<td><strong>VDM</strong></td>
+<td>Laboratorio francés que probó la fabricación de CPP con StudioCanal (informe CPP‑XSD)</td>
+</tr>
+<tr>
+<td><strong>Versión</strong></td>
+<td>Cada corte de la obra registrado en ArGON (Theatrical, OTT, Internacional, TV…)</td>
+</tr>
+<tr>
+<td><strong>WorkerJob</strong></td>
+<td>Trabajo en cola que ArGON encarga a Rocky (thumbnails, transcripción, <code>cpp_build</code>, <code>lto_write</code>…)</td>
+</tr>
+<tr>
+<td><strong>XSD</strong></td>
+<td><em>XML Schema Definition</em>. Esquema que valida la estructura de un XML (primer nivel de validación del CPP)</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>
