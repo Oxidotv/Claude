@@ -59,10 +59,23 @@ También se puede abrir la carpeta en Xcode (File › Open…) y ejecutar el esq
 - **Tu email:** queda como "enviado por" en ArGON.
 - **Aceptar el certificado propio de la red:** solo se acepta para ese servidor.
 
-## Estado
-- Código escrito el 2026-11-28. **No se ha compilado todavía:** el entorno donde se escribió
-  no tiene compilador de Swift. Hay que hacer la primera compilación y prueba en un Mac con
-  Xcode.
-- El protocolo y el servidor sí están probados de extremo a extremo con tusd real (ver
-  `../rocky-ingest/README.md`). El cliente tus de la app sigue exactamente esa secuencia:
-  `POST` (crear), `HEAD` (reanudar) y `PATCH` por trozos de 64 MB.
+## Estado (2026-11-28)
+- ✅ **Compila** sin errores ni avisos con Xcode (Swift 6.3, macOS 26, Apple Silicon).
+  `build-app.sh` genera la app **universal** (arm64 + x86_64) firmada ad hoc.
+- ✅ **Pruebas de la lógica:** 6/6 (`swift test`).
+- ✅ **Prueba de extremo a extremo** contra tusd v2.6.0 + `rocky-ingest` (Python 3.9, la misma
+  versión que Rocky Linux 9) + ArGON simulado, detrás de un proxy que imita al nginx de Rocky:
+  - proyectos y packing list;
+  - subida en varios trozos;
+  - **reanudación tras un corte**: continúa desde el byte 50 000;
+  - subtítulo colocado en `04-SUBS/es-MX/`;
+  - token incorrecto rechazado (401).
+
+  Para repetirla:
+  ```bash
+  ARGON_E2E_URL=http://127.0.0.1:8088/ ARGON_E2E_TOKEN=<token> ARGON_E2E_PROJECT=<project_id> \
+    swift test --filter IntegrationTests
+  ```
+  Sin esas variables, las pruebas de integración se saltan.
+- ⏳ **Falta:** probar contra el Rocky real y con archivos grandes (cientos de GB) en la red de
+  la oficina.
