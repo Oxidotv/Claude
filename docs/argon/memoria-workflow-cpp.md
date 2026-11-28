@@ -1,0 +1,218 @@
+# ArGON · Memoria del proceso de preservación CPP
+
+*Documento vivo · Última actualización: 2026-11-28*
+*Documentos relacionados: `investigacion-cpp-en17650.md` (investigación) · `diseno-modulo-cpp.md` (diseño técnico)*
+
+---
+
+## 1. Propósito
+
+Este documento registra **cómo preserva OXIDO una obra cinematográfica con ArGON**: qué pasos
+se siguen, quién hace cada uno, en qué sistema y qué evidencia queda. Es la referencia operativa
+del proceso y el registro de las decisiones tomadas.
+
+## 2. Glosario mínimo
+
+| Término | Significado |
+|---|---|
+| **CPP** | *Cinema Preservation Package*: paquete de preservación definido por la norma europea **EN 17650:2022** |
+| **Subpaquete** | Cada componente del CPP: `imagePackage` (DPX/TIFF/EXR), `soundPackage` (WAV), `timedTextPackage` (subtítulos), `audiovisualPackage` (MXF/MOV), `componentizedPackage` (DCP/IMF), `extraPackage` (documentos) |
+| **descMD / techMD / digiProvMD** | Metadatos descriptivos (EBUCore), técnicos (EBUCore) y de procedencia (PREMIS) |
+| **Packing list** | Inventario METS con el SHA‑256 de cada fichero: `preservationPackingList.xml` (raíz) y `packingList.xml` (por subpaquete) |
+| **cenpackager** | Software de referencia del CEN (MIT) que **construye** el CPP |
+| **CaPPuSChIno** | Validador Schematron de la CST (MIT) que **comprueba** las reglas de la norma |
+| **SVRL** | Informe de validación que genera CaPPuSChIno |
+| **Fixity** | Verificación periódica de integridad: se recalculan los SHA‑256 y se comparan con los packing lists |
+| **Rocky** | Servidor on‑premise de OXIDO donde corre el worker de ArGON |
+| **LTFS** | Formato de cinta LTO que guarda una carpeta tal cual |
+
+## 3. Actores y sistemas
+
+| Actor / sistema | Papel |
+|---|---|
+| **ArGON (Base44)** | Catálogo de obras y versiones, metadatos, cola de trabajos, interfaz e historial. **Nunca guarda media** |
+| **Rocky (worker)** | Ejecuta los trabajos pesados: empaquetar, validar, calcular hashes y escribir y verificar LTO |
+| **QNAP** | Zona de trabajo: aquí vive el CPP mientras se construye y valida |
+| **LTO‑9 (LTFS)** | Copias de preservación A y B |
+| **Operador de preservación** | Prepara el material, lanza los trabajos y revisa los fallos |
+| **Supervisor / QC** | Aprueba el paquete antes de pasarlo a cinta |
+| **Socio externo (opcional, USA)** | Verificación independiente y/o custodia de la copia fuera del edificio |
+
+## 4. Workflow de punta a punta
+
+```
+ [0 Alta] → [1 Ingesta] → [2 Metadatos] → [3 Build] → [4 Validación] → [5 Aprobación]
+                                               ↑              │ falla
+                                               └── corrección ┘
+ → [6 Escritura LTO A+B] → [7 Verificación de lectura] → [8 Archivado] → [9 Fixity periódico]
+                                                                       → [10 Migración / acceso]
+```
+
+### Paso 0 · Alta de la obra (ArGON)
+- **Quién:** operador.
+- **Qué:** crear `Work` (título, título original, año, director, productora) y sus
+  `WorkVersion` (Theatrical, OTT, Internacional…).
+- **Requisito CPP:** identificador **ISAN** y/o **EIDR**, y los campos mínimos de **EN 15744**.
+- **Salida:** la obra existe en ArGON. Sin identificador no se puede crear el paquete.
+
+### Paso 1 · Ingesta del material (QNAP)
+- **Quién:** operador.
+- **Qué:** copiar al QNAP las fuentes de la versión: DCP/IMF, secuencias DPX/TIFF/EXR, stems
+  WAV, subtítulos, y documentos como guion, contratos, EDL o LUTs.
+- **Control:** hash de origen a destino al copiar, y anotar la procedencia (de dónde viene
+  cada fuente).
+- **Comprobación de perfil:** ArGON avisa si una fuente **no está permitida** en el perfil
+  "conservación a largo plazo" (por ejemplo, un ProRes suelto).
+- **Salida:** rutas de cada fuente registradas en ArGON, con su tipo de subpaquete.
+
+### Paso 2 · Metadatos descriptivos (ArGON)
+- **Quién:** operador, con datos que ArGON ya tiene: cast, créditos, música, subtítulos y
+  versiones.
+- **Qué:** ArGON genera el **descMD de obra** y el **descMD de variante** (EBUCore) según la
+  tabla de mapeo ArGON → EN 17650.
+- **Perfil CST:** **cast y créditos obligatorios**.
+- **Salida:** XML descriptivos listos para que Rocky los descargue.
+
+### Paso 3 · Construcción del CPP (Rocky · trabajo `cpp_build`)
+- **Quién:** el operador pulsa **Crear CPP**; Rocky lo ejecuta.
+- **Qué:** cenpackager hace lo siguiente:
+  - `-c` crea la carpeta raíz, con **nombre sin guion bajo** (cláusula 6.3.2);
+  - `-a` añade cada fuente como subpaquete y genera su techMD con mediainfo;
+  - calcula el **SHA‑256** de cada fichero y escribe los packing lists METS;
+  - incorpora el descMD y el digiProvMD (PREMIS, con el evento `ingestion`).
+- **Salida:** CPP completo en el QNAP. En ArGON, `CppPackage.state = built`.
+
+### Paso 4 · Validación (Rocky · trabajo `cpp_validate`)
+- **Qué:** dos niveles, obligatorios los dos.
+  1. **XSD:** METS, EBUCore, PREMIS y playlist.
+  2. **Schematron (CaPPuSChIno):** las aproximadamente 305 reglas de la EN 17650, con el
+     **perfil CST** por defecto.
+- **Salida:** informe SVRL guardado en `checkerReports/` dentro del CPP. ArGON muestra los
+  fallos agrupados por fichero y regla.
+  - Sin fallos: `state = valid`.
+  - Con fallos: `state = invalid`, se corrige y se vuelve al paso 2 o 3.
+- **Evidencia:** evento PREMIS `validation` y `CppEvent`.
+
+### Paso 5 · Aprobación (ArGON)
+- **Quién:** supervisor/QC.
+- **Qué:** revisar el informe y el contenido (versión correcta, pistas completas) y aprobar.
+- **Opcional:** el socio externo valida a distancia con **solo los XML**, que pesan kilobytes,
+  y su informe se añade a `checkerReports/`.
+- **Salida:** `CppPackage` aprobado, con quién lo aprobó y cuándo.
+
+### Paso 6 · Escritura en LTO (Rocky · trabajo `lto_write`)
+- **Qué:** escribir el CPP en **dos cintas LTO‑9 (A y B) en LTFS**.
+- **Nota:** las cintas LTO‑9 nuevas pasan una calibración inicial, de minutos a unas 2 h.
+- **Salida:** códigos de barras de las cintas asociados al paquete.
+
+### Paso 7 · Verificación de lectura (Rocky, dentro de `lto_write`)
+- **Qué:** **releer cada cinta** y comparar todos los SHA‑256 con los packing lists.
+- **Regla:** si una cinta no coincide, se reescribe. **Nunca** se archiva con una sola copia
+  verificada.
+- **Evidencia:** evento PREMIS `fixity check` por cinta.
+
+### Paso 8 · Archivado y custodia
+- **Qué:** `state = archived`.
+  - La cinta A va a la bóveda de OXIDO.
+  - La cinta B se guarda **fuera del edificio**, en otra sede o con el socio en USA.
+  - Se registran las ubicaciones en `storage_locations`.
+- **QNAP:** la copia de trabajo se libera o se conserva según el acuerdo con el cliente.
+- **Regla 3‑2‑1:** tres copias, dos soportes, una fuera del edificio.
+
+### Paso 9 · Fixity periódico (Rocky · trabajo `fixity`)
+- **Frecuencia:** el QNAP mensual o semanal, si conserva la copia; las cintas LTO anual,
+  porque exige leerlas enteras.
+- **Resultado:** cualquier discrepancia pone `fixity_ok = false` y genera una alerta. Se
+  restaura desde la otra copia.
+
+### Paso 10 · Migración y acceso
+- **Migración:** cada 1–2 generaciones de LTO (LTO‑10 rompería la compatibilidad, pendiente
+  de confirmar). Se copia, se verifica y se registra el evento PREMIS `migration` (módulo
+  "Obsolescence").
+- **Acceso:** se restaura el CPP o se extrae una versión (DIP: DCP, IMF o proxy) a partir de
+  sus playlists.
+
+## 5. Estados del paquete
+
+`draft → built → valid | invalid → approved → archived`
+- `invalid` vuelve a `built` tras corregir.
+- `archived` puede marcar `fixity_ok = false`, lo que dispara restaurar y reverificar.
+
+## 6. Evidencia que queda de cada paquete
+
+| Evidencia | Dónde |
+|---|---|
+| SHA‑256 de cada fichero | `preservationPackingList.xml` y `packingList.xml` (dentro del CPP) |
+| Informes de validación (propios y de terceros) | `checkerReports/` (dentro del CPP) |
+| Historial de procedencia | `digiProvMD` PREMIS (dentro del CPP) y `CppEvent` (ArGON) |
+| Ubicación de cada copia | `CppPackage.storage_locations` (ArGON) |
+| Quién hizo, aprobó y verificó cada paso | `CppEvent.agent` (ArGON) |
+
+## 7. Registro de decisiones
+
+| # | Fecha | Decisión | Motivo |
+|---|---|---|---|
+| D1 | 2026-11-28 | Usar como base la **EN 17650 (CPP)**, no un formato propio | Ver §8 |
+| D2 | 2026-11-28 | El trabajo pesado se hace en **Rocky**; Base44 solo guarda metadatos y estado | Base44 corre en Workers: no admite binarios, Python ni Java, ni ficheros de varios TB. Se reutiliza el contrato de worker que ArGON ya tiene |
+| D3 | 2026-11-28 | Construir con **cenpackager** y validar con **CaPPuSChIno** | Son las herramientas de referencia, con licencia MIT |
+| D4 | 2026-11-28 | **Perfil CST** por defecto | Corrige erratas documentadas de la norma (informe CST/VDM 2024) y coincide con los datos que ArGON ya captura |
+| D5 | 2026-11-28 | Almacenamiento: **QNAP** como zona de trabajo y **2× LTO‑9 LTFS** como preservación | Regla 3‑2‑1, coste por TB y longevidad |
+| D6 | 2026-11-28 | Validación externa (socio en USA) **opcional** | La norma no la exige; aporta confianza y una copia fuera del edificio |
+| D7 | pendiente | Comprar EN 17650, CEN/TR 17862 y EN 15744 | Hacen falta para la tabla de mapeo de metadatos |
+
+## 8. ¿Versión propia o norma europea? (análisis de D1)
+
+**Recomendación: basarse en la EN 17650 y publicar un "Perfil OXIDO / ArGON" encima de ella,
+no inventar un formato propio.**
+
+1. **"Europeo" solo de nombre.** Las piezas del CPP son estándares internacionales, varios
+   de ellos estadounidenses: **METS** y **PREMIS** los mantiene la Library of Congress de
+   EE. UU.; DCP e IMF son normas **SMPTE**, organismo con sede en EE. UU.; EBUCore es
+   internacional. La EN 17650 solo define cómo combinarlas.
+2. **Un formato propio va contra la preservación.** Si solo ArGON sabe leerlo, dentro de
+   20 años nadie podrá abrirlo sin ArGON. Un formato normalizado sí se puede abrir sin
+   depender de vosotros, y eso es lo que paga el cliente.
+3. **Interoperabilidad comercial.** Las coproducciones con España y Francia (Ibermedia,
+   ventas internacionales), las filmotecas europeas y los estudios con sede europea, como
+   StudioCanal, ya conocen el CPP. Hablar ese idioma abre la puerta.
+4. **Herramientas gratuitas y ya probadas.** cenpackager y CaPPuSChIno (MIT) y la experiencia
+   de VDM con StudioCanal. Partir de cero costaría años de trabajo y no aportaría credibilidad.
+5. **La ventaja no se pierde, se traslada.** Ser de los primeros en el continente americano
+   que implementan la EN 17650 de forma operativa *es* la diferenciación. Lo propio de OXIDO
+   está en:
+   - el **perfil OXIDO**: subconjunto documentado y restricciones extra, como hacen los
+     perfiles de aplicación de IMF;
+   - **identificadores americanos**: **EIDR** (el que usan los estudios y plataformas de
+     EE. UU.) junto con ISAN;
+   - **documentación y metadatos en español e inglés**;
+   - **ArGON** como herramienta: CCSL, cast, créditos y música alimentan el CPP
+     automáticamente, algo que otros no tienen;
+   - el **servicio**: custodia en LTO, fixity y validación cruzada con el socio de USA.
+6. **Margen dentro de la norma.** Lo que la norma no cubre va en `extraPackage`,
+   `ancillaryData` o en perfiles no restringidos, sin romper la conformidad.
+7. **Influir en la próxima revisión.** La CST tiene erratas listas para la revisión. OXIDO
+   puede sumarse con propuestas desde América, por ejemplo soporte de EIDR o metadatos
+   en español.
+
+**Cuándo tendría sentido algo propio:** solo para lo que el CPP no cubre (por ejemplo, el
+inventario de producción previo a la preservación) y siempre **exportable** al CPP.
+
+> **Matiz:** decir que nadie en América ha hecho algo así es una premisa que no he verificado.
+> Hay prácticas consolidadas en EE. UU. (Library of Congress, el informe *Digital Dilemma*
+> de la Academy, IMF para másters) y en las cinematecas latinoamericanas, aunque no he
+> encontrado implementaciones públicas de la EN 17650 en el continente. Conviene comprobarlo
+> antes de usarlo como argumento comercial.
+
+## 9. Pendientes
+
+- [ ] Comprar EN 17650, CEN/TR 17862 y EN 15744 (D7).
+- [ ] Tabla de mapeo ArGON → EBUCore descMD (obra/variante) y techMD.
+- [ ] Entidades `CppPackage` y `CppEvent`, y campos ISAN/EIDR en `Work`.
+- [ ] Tipos de trabajo `cpp_build`, `cpp_validate`, `lto_write` y `fixity` en ArGON y en Rocky.
+- [ ] Instalar en Rocky mediainfo, cenpackager, CaPPuSChIno (Podman) y LTFS, y conectar la
+      unidad LTO‑9 por SAS.
+- [ ] Dimensionar el QNAP y montarlo en Rocky (NFS a 10 GbE).
+- [ ] Definir el acuerdo con el socio de USA: validación remota y/o custodia de la cinta B.
+- [ ] Redactar el "Perfil OXIDO" v0.1.
+- [ ] Seguir el GitLab `cst-cpp`, donde está anunciada una herramienta todo en uno y un
+      registro de metadatos.
