@@ -2,6 +2,9 @@
 
 *Borrador v0.1 · 2026-11-28 · Complementa `diseno-modulo-cpp.md` y `memoria-workflow-cpp.md`*
 
+> **Documento para proveedores:** `entregas/OXIDO-Sound-Delivery-Spec-v0.1.pdf`. **Procedimiento operativo:** `manual-argon.md`, capítulo 4.
+> **Decisiones del 2026-11-28:** Atmos no siempre existe, pero cuando existe es obligatorio preservarlo (ADM BWF + master file set + re-renders + datos de render). Los destinos incluyen OTT y distribución tradicional (cine y TV): se preserva siempre la mezcla de mayor calidad y, además, las derivadas normalizadas por destino, cada una con su informe de loudness.
+
 ## 1. Principio
 
 El sonido se preserva con el mismo rigor que la imagen. Hay que guardar:
@@ -145,5 +148,5 @@ Después, todo sigue el mismo flujo que la imagen: validación (CaPPuSChIno), LT
 - [ ] Confirmar en la EN 17650 qué formatos de sonido admite el perfil restringido (ADM BWF,
       RF64).
 - [ ] Definir los umbrales de QC (residuo de la suma de stems, tolerancias de loudness).
-- [ ] Redactar la **"OXIDO Sound Delivery Spec"** en PDF para enviar a los estudios de sonido.
+- [x] Redactar la **"OXIDO Sound Delivery Spec"** en PDF (v0.1, `entregas/`).
 - [ ] Entidad `SoundDeliverable` y trabajo `audio_qc` en ArGON y en Rocky.

@@ -1,7 +1,7 @@
 # ArGON · Memoria del proceso de preservación CPP
 
 *Documento vivo · Última actualización: 2026-11-28*
-*Documentos relacionados: `investigacion-cpp-en17650.md` (investigación) · `diseno-modulo-cpp.md` (diseño técnico)*
+*Documentos relacionados: `manual-argon.md` (manual operativo) · `investigacion-cpp-en17650.md` (investigación) · `diseno-modulo-cpp.md` (diseño técnico) · `protocolo-sonido.md` + `entregas/OXIDO-Sound-Delivery-Spec-v0.1.pdf` (sonido)*
 
 ---
 

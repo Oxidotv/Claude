@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OXIDO Sound Delivery Spec v0.1</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --accent:#0f5b78; --soft:#eef4f7; --warn:#8a4b00; --warnbg:#fff4e0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; background:#fff; }
+  .cover { height: 250mm; display:flex; flex-direction:column; justify-content:space-between; page-break-after: always; }
+  .cover .brand { font-size: 11pt; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .cover h1 { font-size: 30pt; line-height:1.1; margin: 0 0 6mm; }
+  .cover .sub { font-size: 13pt; color: var(--muted); }
+  .cover table { width: auto; }
+  .cover td { border:none; padding: 1mm 6mm 1mm 0; font-size: 10pt; }
+  h2 { font-size: 14pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 1.5mm; margin: 9mm 0 3mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+  p { margin: 0 0 2.5mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.6mm 2mm; text-align: left; vertical-align: top; font-size: 9pt; }
+  th { background: var(--soft); font-weight: 700; }
+  code, .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 8.6pt; }
+  .req { font-weight:700; color: var(--accent); white-space: nowrap; }
+  .opt { color: var(--muted); white-space: nowrap; }
+  .note { background: var(--warnbg); border-left: 3px solid var(--warn); padding: 2mm 3mm; margin: 3mm 0; font-size: 9pt; }
+  .box { background: var(--soft); padding: 2.5mm 3.5mm; margin: 3mm 0; }
+  ul, ol { margin: 0 0 3mm 5mm; padding-left: 3mm; }
+  li { margin-bottom: 1mm; }
+  .sign td { height: 14mm; }
+  .small { font-size: 8.5pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div class="brand">OXIDO · ArGON Digital Film Preservation</div>
+  <div>
+    <h1>Especificación de entrega de sonido</h1>
+    <div class="sub">OXIDO Sound Delivery Spec · Perfil OXIDO de preservación (basado en EN 17650:2022)</div>
+  </div>
+  <table>
+    <tr><td><b>Versión</b></td><td>0.1 (borrador para revisión)</td></tr>
+    <tr><td><b>Fecha</b></td><td>28 de noviembre de 2026</td></tr>
+    <tr><td><b>Aplica a</b></td><td>Largometrajes, series y documentales para cine, OTT, TV y distribución tradicional</td></tr>
+    <tr><td><b>Destinatario</b></td><td>Estudios de mezcla y postproducción de sonido</td></tr>
+  </table>
+</section>
+
+<h2>1. Objeto y alcance</h2>
+<p>Este documento establece los entregables de sonido que OXIDO requiere para cada obra y cada versión, con el fin de (a) entregarla a sus destinos de explotación y (b) <b>preservarla a largo plazo</b> en un <i>Cinema Preservation Package</i> conforme a la norma europea EN 17650:2022 y al Perfil OXIDO.</p>
+<p>El estudio de sonido debe entregar <b>todos los elementos obligatorios</b> de la sección 4 y los condicionales que apliquen. Cualquier desviación debe acordarse por escrito con OXIDO <b>antes</b> de la entrega.</p>
+
+<h2>2. Definiciones</h2>
+<table>
+  <tr><th style="width:24%">Término</th><th>Definición</th></tr>
+  <tr><td>Printmaster (PM)</td><td>Mezcla final completa de una versión y un formato de canales.</td></tr>
+  <tr><td>Stems DME</td><td>Sub-mezclas de <b>D</b>iálogo, <b>M</b>úsica y <b>E</b>fectos que, sumadas, reproducen el printmaster.</td></tr>
+  <tr><td>M&amp;E</td><td><i>Music &amp; Effects</i>: mezcla completa sin diálogo, con Foley y ambientes rellenados donde se retiró el diálogo. Permite doblar la obra.</td></tr>
+  <tr><td>ADM BWF</td><td>Broadcast WAV con metadatos <i>Audio Definition Model</i> (ITU-R BS.2076). Formato abierto para mezclas inmersivas (p. ej. Dolby Atmos).</td></tr>
+  <tr><td>IAB</td><td><i>Immersive Audio Bitstream</i> (SMPTE ST 2098-2), usado en DCP/IMF.</td></tr>
+  <tr><td>Versión</td><td>Cada corte de la obra registrado en ArGON (Theatrical, OTT, Internacional, TV…).</td></tr>
+</table>
+
+<h2>3. Especificación técnica general</h2>
+<table>
+  <tr><th style="width:28%">Parámetro</th><th>Requisito</th></tr>
+  <tr><td>Contenedor</td><td><b>Broadcast WAV (BWF, EBU Tech 3285)</b> con chunk <code>bext</code>. Ficheros mayores de 4 GB: <b>RF64/BW64</b> (EBU Tech 3306 / ITU-R BS.2088).</td></tr>
+  <tr><td>Codificación</td><td>PCM lineal sin compresión. No se aceptan como máster formatos con pérdida (MP3, AAC, AC-3, E-AC-3).</td></tr>
+  <tr><td>Frecuencia y resolución</td><td><b>48 kHz / 24 bit</b> como mínimo. 96 kHz solo si es el formato nativo de la mezcla (indicarlo).</td></tr>
+  <tr><td>Canales</td><td><b>Un fichero mono por canal</b> (preferido). Se acepta multicanal intercalado declarando el orden. Ningún canal sin identificar.</td></tr>
+  <tr><td>Orden de canales</td><td>5.1: L, R, C, LFE, Ls, Rs · 7.1: L, R, C, LFE, Lss, Rss, Lsr, Rsr · 2.0: L, R (indicar LoRo o LtRt).</td></tr>
+  <tr><td>Timecode</td><td><code>bext:TimeReference</code> coherente con el TC de inicio de la imagen (p. ej. 00:59:58:00 para cola, 01:00:00:00 para primer cuadro de acción).</td></tr>
+  <tr><td>Frame rate</td><td>Declarar 23,976 / 24 / 25 / 29,97 fps y cualquier <i>pull-up/pull-down</i> o <i>speed-up</i> aplicado.</td></tr>
+  <tr><td>Duración y sincronía</td><td>Igual a la imagen de la versión <b>al cuadro</b>, con colas de inicio y final. 2-pop en la cola de inicio (o indicar su ausencia).</td></tr>
+  <tr><td>Metadatos</td><td><code>bext</code> completo (descripción, originador, fecha, campos de loudness si están disponibles). iXML obligatorio en sonido directo.</td></tr>
+</table>
+
+<h2>4. Entregables por versión</h2>
+<h3>4.1 Obligatorios</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:26%">Entregable</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>A1</td><td>Printmaster</td><td>Uno por cada formato entregado a destinos (5.1, 7.1, 2.0).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>A2</td><td>Stems DME</td><td>Diálogo, Música y Efectos en el mismo formato de canales que el printmaster. Foley dentro de Efectos o como stem propio (FL). La suma debe reproducir el printmaster.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>A3</td><td>M&amp;E completo</td><td>Sin diálogo; con <i>fill</i> de Foley/ambientes. Al menos en 5.1 y 2.0.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>A4</td><td>Diálogo limpio</td><td>Stem de diálogo sin procesamiento de mezcla final de música/efectos.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>A5</td><td>Documentación</td><td>Hoja de pistas (<i>track sheet</i>), cue sheet musical, informe de loudness por mezcla, ficha de monitoreo (sección 6).</td><td class="req">Obligatorio</td></tr>
+</table>
+
+<h3>4.2 Condicionales (si existen o si el destino lo exige)</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:26%">Entregable</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>B1</td><td>Mezcla inmersiva (Dolby Atmos u otra)</td><td>Ver sección 5. Siempre en formato abierto <b>ADM BWF</b> más sus derivados.</td><td class="opt">Si existe</td></tr>
+  <tr><td>B2</td><td>Doblajes / versiones de idioma</td><td>Printmaster completo por idioma, etiquetado con código BCP-47 (es-MX, es-ES, pt-BR, en-US…). Diálogo doblado como stem cuando esté disponible.</td><td class="opt">Si existe</td></tr>
+  <tr><td>B3</td><td>Audiodescripción</td><td>Mezcla completa con AD y pista de AD aislada.</td><td class="opt">Si existe / destino</td></tr>
+  <tr><td>B4</td><td>Pistas alternativas</td><td>Música alternativa por derechos, versiones editadas o censuradas, etc.</td><td class="opt">Si existe</td></tr>
+  <tr><td>B5</td><td>Sonido directo</td><td>WAV polifónicos originales del rodaje con iXML y partes de sonido.</td><td class="opt">Si existe</td></tr>
+  <tr><td>B6</td><td>Sesión de mezcla</td><td>Pro Tools consolidada (.ptx + media) y export AAF. <b>Complemento</b>, no sustituye a A1–A4.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>B7</td><td>Stems y licencias de música</td><td>Stems por cue cuando existan; copia de licencias/contratos de música.</td><td class="opt">Si existe</td></tr>
+</table>
+
+<h2>5. Mezclas inmersivas (Dolby Atmos)</h2>
+<p>No todas las obras tienen mezcla inmersiva, pero cuando existe <b>se preserva siempre</b>, junto con lo necesario para reproducirla y re-renderizarla.</p>
+<table>
+  <tr><th style="width:34%">Elemento</th><th>Requisito</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>Máster inmersivo abierto</td><td><b>ADM BWF</b> (Atmos <i>home</i> / <i>near-field</i>) exportado del renderer, con objetos y beds.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Máster propietario</td><td>Dolby Atmos <i>master file set</i> (.atmos, .atmos.audio, .atmos.metadata).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Re-renders de canal</td><td>7.1.4 (o el layout de la sala), 7.1, 5.1 y 2.0 derivados de la mezcla inmersiva, en BWF.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Versión cine</td><td>Si hay estreno en sala: paquete de cine con Atmos (DCP) o <b>IAB</b> (SMPTE ST 2098-2) según el distribuidor.</td><td class="opt">Si hay cine</td></tr>
+  <tr><td>Stems inmersivos</td><td>Stems DME inmersivos (ADM) cuando se hayan generado.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>Datos de renderizado</td><td>Versión del renderer y del software, layout de la sala, configuración de <i>trim/downmix</i> y binaural si aplica.</td><td class="req">Obligatorio</td></tr>
+</table>
+<div class="note">La compatibilidad de formatos inmersivos dentro del perfil restringido de la EN 17650 está pendiente de verificación con el texto de la norma; OXIDO conservará siempre el ADM BWF aunque deba ubicarse como material complementario.</div>
+
+<h2>6. Ficha de monitoreo y loudness (kit de reconstrucción sonora)</h2>
+<p>Por <b>cada mezcla</b> entregada, el estudio completa esta ficha (se adjunta como PDF o en la plantilla de ArGON):</p>
+<table>
+  <tr><th style="width:34%">Campo</th><th>Contenido</th></tr>
+  <tr><td>Estudio, sala y mezcladores</td><td>Nombre del estudio, sala, re-recording mixers, supervisor de sonido.</td></tr>
+  <tr><td>Tipo de sala y calibración</td><td>Cine / near-field / home; nivel de referencia (p. ej. 85 dBC o 79 dBC); curva (X-curve o plana).</td></tr>
+  <tr><td>Formato y layout</td><td>2.0 / 5.1 / 7.1 / 7.1.4 / Atmos; orden de canales.</td></tr>
+  <tr><td>Destino y norma objetivo</td><td>Cine, OTT (indicar plataforma), TV (indicar norma) — ver sección 7.</td></tr>
+  <tr><td>Medición</td><td>Loudness integrado (LUFS/LKFS, indicar si es <i>dialog-gated</i>), True Peak (dBTP), LRA (LU); para cine, Leq(m).</td></tr>
+  <tr><td>Herramientas</td><td>Medidor y versión; renderer y versión; plug-ins críticos.</td></tr>
+  <tr><td>Aprobación</td><td>Quién aprobó la mezcla (director / supervisor) y fecha.</td></tr>
+</table>
+
+<h2>7. Loudness según destino</h2>
+<p>Cada mezcla se entrega según la especificación <b>vigente del destino</b>, que prevalece sobre esta tabla. Los valores siguientes son referencias habituales y deben confirmarse con cada cliente en el momento de la entrega.</p>
+<table>
+  <tr><th style="width:26%">Destino</th><th>Referencia habitual</th><th style="width:30%">Qué se entrega a OXIDO</th></tr>
+  <tr><td>Cine (sala)</td><td>Mezcla a nivel de referencia de sala; sin normalización de loudness. Se registra Leq(m).</td><td>Mezcla cine + informe Leq(m).</td></tr>
+  <tr><td>OTT / plataformas</td><td>Según la spec de cada plataforma (p. ej. medición <i>dialog-gated</i> con objetivo y True Peak máximo definidos por la plataforma).</td><td>Mezcla near-field por plataforma + informe de medición.</td></tr>
+  <tr><td>TV Europa</td><td>EBU R128: −23 LUFS integrado, True Peak ≤ −1 dBTP.</td><td>Mezcla TV + informe R128.</td></tr>
+  <tr><td>TV EE. UU. / mercados ATSC</td><td>ATSC A/85: −24 LKFS integrado.</td><td>Mezcla TV + informe A/85.</td></tr>
+  <tr><td>Otros (aerolíneas, festivales…)</td><td>Según especificación del distribuidor.</td><td>Mezcla + informe.</td></tr>
+</table>
+<div class="box"><b>Regla OXIDO:</b> la mezcla de mayor calidad (cine o near-field de máster) se preserva siempre, aunque el destino reciba una versión normalizada. Las versiones normalizadas se conservan como derivadas, con su informe.</div>
+
+<h2>8. Nomenclatura y estructura de carpetas</h2>
+<p>Sin espacios ni guiones bajos. Campos separados por guion:</p>
+<p class="mono">&lt;OBRA&gt;-&lt;VERSION&gt;-&lt;IDIOMA&gt;-&lt;TIPO&gt;-&lt;FORMATO&gt;-&lt;CANAL&gt;.wav</p>
+<table>
+  <tr><th style="width:20%">Campo</th><th>Valores</th></tr>
+  <tr><td>OBRA</td><td>Código corto de la obra asignado por OXIDO (p. ej. MIPELI).</td></tr>
+  <tr><td>VERSION</td><td>THEATRICAL, OTT, INTL, TV… (según ArGON).</td></tr>
+  <tr><td>IDIOMA</td><td>BCP-47 sin guion (esMX, esES, ptBR, enUS); <code>xx</code> si no lleva idioma (M&amp;E, música, efectos).</td></tr>
+  <tr><td>TIPO</td><td>PM · DX · MX · FX · FL · ME · AD · OPT · ATMOS</td></tr>
+  <tr><td>FORMATO</td><td>20 · 51 · 71 · 714 · ADM</td></tr>
+  <tr><td>CANAL</td><td>L, R, C, LFE, Ls, Rs, Lss, Rss, Lsr, Rsr… (o <code>MIX</code> si es intercalado)</td></tr>
+</table>
+<p>Ejemplos: <span class="mono">MIPELI-THEATRICAL-esMX-PM-51-L.wav</span> · <span class="mono">MIPELI-THEATRICAL-xx-ME-51-Ls.wav</span> · <span class="mono">MIPELI-OTT-xx-ATMOS-ADM-MIX.wav</span></p>
+<div style="break-inside:avoid;page-break-inside:avoid"><p>Estructura de entrega:</p>
+<pre class="mono box">&lt;OBRA&gt;-&lt;VERSION&gt;/
+  01-PRINTMASTER/   02-STEMS/   03-ME/   04-DIALOGUE/
+  05-IMMERSIVE/     06-LANGUAGES/  07-AD/  08-ALTERNATES/
+  09-PRODUCTION-SOUND/  10-SESSION/  11-DOCS/
+  CHECKSUMS.sha256</pre></div>
+<p>El fichero <span class="mono">CHECKSUMS.sha256</span> contiene el SHA-256 de cada fichero entregado.</p>
+
+<h2>9. Control de calidad en la recepción</h2>
+<p>OXIDO ejecuta un QC automático (ArGON / servidor Rocky) sobre toda entrega. Una entrega se acepta cuando supera:</p>
+<ol>
+  <li>Formato: BWF/RF64, PCM, 48 kHz/24 bit, canales coherentes con el layout declarado.</li>
+  <li>Duración y TC: coinciden con la versión de imagen al cuadro.</li>
+  <li>Loudness y True Peak: coinciden con el informe entregado dentro de tolerancia.</li>
+  <li>Canales: sin canales muertos inesperados; fase y polaridad correctas.</li>
+  <li>Suma de stems: DX + MX + FX (+ FL) reproduce el printmaster dentro del umbral definido.</li>
+  <li>M&amp;E: sin diálogo (los avisos se revisan manualmente).</li>
+  <li>Integridad: los SHA-256 coinciden con <span class="mono">CHECKSUMS.sha256</span>.</li>
+</ol>
+<p>Los rechazos se comunican con el informe de QC. El estudio corrige y reenvía <b>solo los ficheros afectados</b>, con nuevo checksum.</p>
+
+<h2>10. Preservación</h2>
+<p>Los entregables aceptados se integran en el <i>Cinema Preservation Package</i> de la obra (EN 17650 + Perfil OXIDO), se validan, se graban en dos cintas LTO independientes y se verifican periódicamente. Las playlists del paquete documentan qué pistas acompañan a cada versión de imagen e idioma.</p>
+
+<h2>11. Aceptación</h2>
+<table class="sign">
+  <tr><th style="width:34%">Rol</th><th>Nombre</th><th style="width:22%">Firma</th><th style="width:16%">Fecha</th></tr>
+  <tr><td>Estudio de sonido</td><td></td><td></td><td></td></tr>
+  <tr><td>Supervisor de sonido</td><td></td><td></td><td></td></tr>
+  <tr><td>OXIDO · Preservación</td><td></td><td></td><td></td></tr>
+</table>
+<p class="small">Referencias: EN 17650:2022 · EBU Tech 3285 (BWF) · EBU Tech 3306 (RF64) · ITU-R BS.2088 (BW64) · ITU-R BS.2076 (ADM) · SMPTE ST 2098-2 (IAB) · EBU R128 · ATSC A/85. Documento de trabajo de OXIDO; los requisitos de los destinos prevalecen sobre los valores orientativos indicados.</p>
+
+</body>
+</html>
