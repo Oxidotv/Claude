@@ -86,6 +86,9 @@ def make_handler(ingest, config):
 
         # ---------- POST: hooks de tusd ----------
         def do_POST(self):  # noqa: N802
+            lookup = re.fullmatch(r"/api/projects/([A-Za-z0-9]{1,64})/lookup", self.path)
+            if lookup:
+                return self._lookup(lookup.group(1))
             if self.path != "/hooks/tusd":
                 return self._json(404, {"ok": False, "error": "Not found"})
             if self.client_address[0] not in ("127.0.0.1", "::1"):
@@ -104,6 +107,27 @@ def make_handler(ingest, config):
             if kind == "post-finish":
                 return self._json(200, self._post_finish(upload, meta))
             return self._json(200, {})
+
+        def _lookup(self, project_id):
+            """¿Ya está en Rocky? body: { files: [{sha256, size, name, slot, language}], operator }"""
+            if not authorized(self.headers.get("Authorization", "")):
+                return self._json(401, {"ok": False, "error": "Invalid ingest token"})
+            try:
+                body = self._body()
+                files = [item for item in (body.get("files") or [])[:500]
+                         if SHA.match(str(item.get("sha256", "")).lower())]
+                results = ingest.lookup(project_id, files, adopt=body.get("adopt", True) is not False,
+                                        operator=str(body.get("operator", ""))[:200])
+                return self._json(200, {"ok": True, "results": results})
+            except IngestError as error:
+                return self._json(error.status, {"ok": False, "error": str(error)})
+            except ArgonError as error:
+                return self._json(502, {"ok": False, "error": str(error)})
+            except (ValueError, StorageError) as error:
+                return self._json(400, {"ok": False, "error": str(error)})
+            except Exception as error:  # noqa: BLE001
+                log.exception("lookup failed")
+                return self._json(500, {"ok": False, "error": str(error)})
 
         def _reject(self, status, message):
             return {"RejectUpload": True, "HTTPResponse": {"StatusCode": status, "Body": json.dumps({"ok": False, "error": message})}}

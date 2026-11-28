@@ -87,6 +87,30 @@ public final class APIClient {
         try await get("projects/\(projectID)/manifest")
     }
 
+    /// ¿Rocky ya tiene este contenido? Si lo encuentra sin registrar, lo registra en su casilla
+    /// sin transferirlo. Así nunca se envía dos veces lo mismo.
+    public func lookup(projectID: String, sha256: String, size: Int64, name: String, slot: String,
+                       language: String?, operatorName: String) async throws -> LookupResult {
+        let body = LookupRequest(files: [LookupRequestItem(sha256: sha256, size: size, name: name, slot: slot,
+                                                           language: language)],
+                                 operator_: operatorName)
+        var request = URLRequest(url: config.apiURL.appendingPathComponent("projects/\(projectID)/lookup"))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(body)
+        request.timeoutInterval = 3600 // la primera vez Rocky puede tener que calcular huellas de archivos grandes
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw IngestError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            throw IngestError.http(http.statusCode, errorMessage(from: data))
+        }
+        guard let result = try JSONDecoder().decode(LookupResponse.self, from: data).results.first else {
+            throw IngestError.invalidResponse
+        }
+        return result
+    }
+
     func get<T: Decodable>(_ path: String) async throws -> T {
         var request = URLRequest(url: config.apiURL.appendingPathComponent(path))
         request.setValue("Bearer \(config.token)", forHTTPHeaderField: "Authorization")

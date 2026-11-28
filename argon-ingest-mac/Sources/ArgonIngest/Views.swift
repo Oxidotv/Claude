@@ -283,8 +283,12 @@ struct StatusView: View {
             ProgressView(value: progress) { Text("Calculando SHA-256…").font(.caption) }
         case let .uploading(progress):
             ProgressView(value: progress) { Text("Enviando \(Int(progress * 100)) %").font(.caption) }
+        case .checking:
+            Label("Buscando en Rocky…", systemImage: "magnifyingglass").foregroundStyle(.secondary)
         case .done:
             Label("Recibido y verificado", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        case let .alreadyOnRocky(message):
+            Label(message, systemImage: "checkmark.seal.fill").foregroundStyle(.blue).help(message).lineLimit(2)
         case let .skipped(reason):
             Label(reason, systemImage: "equal.circle").foregroundStyle(.secondary)
         case let .failed(reason):

@@ -8,14 +8,16 @@ struct QueueItem: Identifiable, Equatable {
     enum State: Equatable {
         case ready
         case hashing(Double)
+        case checking
         case uploading(Double)
         case done
+        case alreadyOnRocky(String)
         case skipped(String)
         case failed(String)
 
         var isFinal: Bool {
             switch self {
-            case .done, .skipped: return true
+            case .done, .skipped, .alreadyOnRocky: return true
             default: return false
             }
         }
@@ -157,7 +159,7 @@ final class AppModel: ObservableObject {
 
     private func isActive(_ item: QueueItem) -> Bool {
         switch item.state {
-        case .hashing, .uploading: return isSending
+        case .hashing, .checking, .uploading: return isSending
         default: return false
         }
     }
@@ -192,8 +194,9 @@ final class AppModel: ObservableObject {
 
     private func runQueue(projectID: String, operatorEmail: String) async {
         defer { isSending = false; sendTask = nil }
+        let api: APIClient
         let uploader: TusUploader
-        do { uploader = try clients().1 } catch {
+        do { (api, uploader) = try clients() } catch {
             errorMessage = error.localizedDescription
             return
         }
@@ -227,9 +230,16 @@ final class AppModel: ObservableObject {
                 // 1) SHA-256 en el Mac (fuera del hilo principal)
                 let sha = try await hash(item)
                 update(item.id) { $0.sha256 = sha }
-                // 2) Si Rocky ya tiene este contenido en la casilla, no se vuelve a enviar
-                if manifest?.alreadyReceived(slotID: slotID, sha256: sha) == true {
-                    update(item.id) { $0.state = .skipped("Ya estaba en el servidor") }
+                // 2) ¿Rocky ya lo tiene? Se pregunta por la huella: busca en el packing list, en la
+                //    carpeta del proyecto y en las rutas antiguas. Si ya está, NO se envía.
+                update(item.id) { $0.state = .checking }
+                let found = try await api.lookup(projectID: projectID, sha256: sha, size: item.size,
+                                                 name: item.name, slot: slotID,
+                                                 language: slot.isPerLanguage ? language : nil,
+                                                 operatorName: operatorEmail)
+                if found.isOnRocky {
+                    let message = onRockyMessage(found, slotsByID: slotsByID)
+                    update(item.id) { $0.state = .alreadyOnRocky(message) }
                     continue
                 }
                 // 3) Subida reanudable
@@ -254,6 +264,18 @@ final class AppModel: ObservableObject {
         // Rocky verifica y registra al terminar cada subida: se refresca el packing list.
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await loadManifest()
+    }
+
+    private func onRockyMessage(_ found: LookupResult, slotsByID: [String: Slot]) -> String {
+        let label = found.slot.flatMap { slotsByID[$0]?.label } ?? found.slot ?? ""
+        switch found.status {
+        case "registered":
+            return "Ya está en Rocky · \(label)"
+        case "adopted":
+            return "Ya estaba en Rocky: registrado en «\(label)» sin enviarlo"
+        default:
+            return "Ya está en Rocky (\(found.path ?? "otra carpeta")): no se envía"
+        }
     }
 
     private func hash(_ item: QueueItem) async throws -> String {

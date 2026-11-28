@@ -88,6 +88,40 @@ final class IntegrationTests: XCTestCase {
         XCTAssertTrue(subs.contains { $0.sha256 == sha && $0.language == "es-MX" })
     }
 
+    /// Lo que ya está en Rocky no se vuelve a enviar: ni lo registrado, ni lo que está en disco sin registrar.
+    /// Requiere ARGON_E2E_PROJECT_DIR = carpeta del proyecto en el servidor de pruebas.
+    func testLookupFindsWhatIsAlreadyOnRocky() async throws {
+        guard let projectDir = ProcessInfo.processInfo.environment["ARGON_E2E_PROJECT_DIR"] else {
+            throw XCTSkip("ARGON_E2E_PROJECT_DIR no definida")
+        }
+        let session = makeSession(for: config)
+        let api = APIClient(config: config, session: session)
+
+        // 1) Un archivo que nunca se subió: no está.
+        let fresh = try makeFile("nuevo-stem.wav", bytes: 12_345)
+        let freshSha = try FileHasher.sha256(of: fresh)
+        let absent = try await api.lookup(projectID: project, sha256: freshSha, size: 12_345, name: "nuevo-stem.wav",
+                                          slot: "sound_stems", language: nil, operatorName: "e2e")
+        XCTAssertEqual(absent.status, "absent")
+
+        // 2) Un QuickTime copiado a mano en otra carpeta del proyecto: se registra sin enviarlo.
+        let legacyFolder = URL(fileURLWithPath: projectDir).appendingPathComponent("viejo")
+        try FileManager.default.createDirectory(at: legacyFolder, withIntermediateDirectories: true)
+        let legacy = legacyFolder.appendingPathComponent("35D_PROXY_TC.mov")
+        try FileManager.default.copyItem(at: try makeFile("proxy.mov", bytes: 77_777), to: legacy)
+        let legacySha = try FileHasher.sha256(of: legacy)
+        let adopted = try await api.lookup(projectID: project, sha256: legacySha, size: 77_777, name: "35D_PROXY_TC.mov",
+                                           slot: "picture_proxy", language: nil, operatorName: "e2e")
+        XCTAssertEqual(adopted.status, "adopted")
+        XCTAssertEqual(adopted.rel_path, "01-PICTURE/PROXY/35D-PROXY-TC.mov")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path)) // el original sigue en su sitio
+
+        // 3) La segunda vez ya está registrado.
+        let registered = try await api.lookup(projectID: project, sha256: legacySha, size: 77_777, name: "copia.mov",
+                                              slot: "picture_proxy", language: nil, operatorName: "e2e")
+        XCTAssertEqual(registered.status, "registered")
+    }
+
     func testWrongTokenIsRejected() async throws {
         let bad = ServerConfig(baseURL: config.baseURL, token: "wrong", allowSelfSigned: true)
         let session = makeSession(for: bad)

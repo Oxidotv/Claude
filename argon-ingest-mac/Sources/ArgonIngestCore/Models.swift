@@ -89,6 +89,42 @@ struct ProjectsResponse: Codable {
     let projects: [Project]
 }
 
+/// Respuesta de Rocky a "¿ya tienes este archivo?" (POST /ingest/api/projects/<id>/lookup).
+public struct LookupResult: Codable, Hashable {
+    /// registered: ya está en el packing list · adopted: estaba en Rocky y se registró sin enviarlo ·
+    /// found: está en Rocky pero no se pudo registrar · absent: hay que enviarlo
+    public let sha256: String
+    public let status: String
+    public let slot: String?
+    public let rel_path: String?
+    public let path: String?
+    public let from: String?
+
+    public var isOnRocky: Bool { status != "absent" }
+}
+
+struct LookupRequestItem: Codable {
+    let sha256: String
+    let size: Int64
+    let name: String
+    let slot: String
+    let language: String?
+}
+
+struct LookupRequest: Codable {
+    let files: [LookupRequestItem]
+    let operator_: String
+
+    enum CodingKeys: String, CodingKey {
+        case files
+        case operator_ = "operator"
+    }
+}
+
+struct LookupResponse: Codable {
+    let results: [LookupResult]
+}
+
 public enum SlotGroup: String, CaseIterable {
     case picture, color, sound, subs, docs, legal, promo
 

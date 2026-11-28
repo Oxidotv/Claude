@@ -20,15 +20,18 @@ SLOTS = [
     {"id": "sound_printmaster", "folder": "03-SOUND/PRINTMASTER", "multiple": True},
     {"id": "subs", "folder": "04-SUBS", "multiple": True, "per_language": True},
     {"id": "docs_edl", "folder": "05-DOCS/EDL", "multiple": True},
+    {"id": "sound_stems", "folder": "03-SOUND/STEMS", "multiple": True},
 ]
 
 
 class FakeArgon:
     def __init__(self):
         self.reports = []
+        self.legacy = []
 
     def projects(self):
-        return [{"id": "p1", "title": "35 días", "server_folder": "35DIAS", "versions": []}]
+        return [{"id": "p1", "title": "35 días", "server_folder": "35DIAS", "versions": [],
+                 "legacy_paths": self.legacy}]
 
     def manifest(self, project_id):
         return {"ok": True, "project": {"id": project_id}, "slots": [dict(slot, files=[]) for slot in SLOTS]}
@@ -206,6 +209,69 @@ class AdoptTests(Base):
         open(outside, "wb").close()
         with self.assertRaises(IngestError):
             self.ingest.adopt("p1", "picture_proxy", [outside])
+
+
+class LookupTests(Base):
+    def put(self, rel, data):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def item(self, data, slot, name="x"):
+        return {"sha256": sha(data), "size": len(data), "name": name, "slot": slot}
+
+    def test_absent(self):
+        [result] = self.ingest.lookup("p1", [self.item(b"new", "sound_stems")])
+        self.assertEqual(result["status"], "absent")
+
+    def test_registered_file_is_not_resent(self):
+        self.ingest.receive("p1", "subs", self.upload("s", b"subs"), "a.srt", sha(b"subs"), language="en")
+        [result] = self.ingest.lookup("p1", [self.item(b"subs", "subs")])
+        self.assertEqual(result["status"], "registered")
+        self.assertEqual(result["rel_path"], "04-SUBS/en/a.srt")
+
+    def test_unregistered_file_inside_slot_is_registered_in_place(self):
+        path = self.put("35DIAS/04-SUBS/en/old.srt", b"old subs")
+        [result] = self.ingest.lookup("p1", [dict(self.item(b"old subs", "subs"), language="en")])
+        self.assertEqual(result["status"], "adopted")
+        self.assertEqual(result["rel_path"], "04-SUBS/en/old.srt")
+        self.assertTrue(os.path.exists(path))
+        self.assertEqual(self.argon.reports[-1][1][0]["source"], "manual")
+
+    def test_file_elsewhere_in_project_is_linked_into_slot(self):
+        path = self.put("35DIAS/viejo/35D_PROXY.mov", b"quicktime")
+        [result] = self.ingest.lookup("p1", [self.item(b"quicktime", "picture_proxy", "35D_PROXY.mov")])
+        self.assertEqual(result["status"], "adopted")
+        self.assertTrue(os.path.exists(path))  # el original sigue donde estaba
+        linked = os.path.join(self.root, "35DIAS", result["rel_path"])
+        self.assertEqual(os.stat(path).st_ino, os.stat(linked).st_ino)
+
+    def test_legacy_folder_from_argon_paths_is_searched(self):
+        legacy = self.put("35D/35D_DIALOGUE.wav", b"dialogue")
+        self.argon.legacy = [legacy]
+        self.ingest._projects = {}
+        [result] = self.ingest.lookup("p1", [self.item(b"dialogue", "sound_dialogue")])
+        self.assertEqual(result["status"], "adopted")
+
+    def test_same_size_different_content_is_absent(self):
+        self.put("35DIAS/otro.wav", b"AAAA")
+        [result] = self.ingest.lookup("p1", [self.item(b"BBBB", "sound_stems")])
+        self.assertEqual(result["status"], "absent")
+
+    def test_hash_cache_avoids_rehashing(self):
+        self.put("35DIAS/viejo/a.wav", b"data")
+        self.ingest.lookup("p1", [self.item(b"zzzz", "sound_stems")])
+        cache = json.load(open(os.path.join(self.root, "35DIAS", "MANIFEST.json")))["hash_cache"]
+        self.assertEqual(len(cache), 1)
+
+    def test_receive_discards_duplicate_in_same_slot(self):
+        first = self.ingest.receive("p1", "sound_stems", self.upload("a", b"stem"), "A.wav", sha(b"stem"))
+        second = self.ingest.receive("p1", "sound_stems", self.upload("b", b"stem"), "B.wav", sha(b"stem"))
+        self.assertTrue(second["duplicate"])
+        self.assertEqual(second["rel_path"], first["rel_path"])
+        self.assertFalse(os.path.exists(os.path.join(self.root, "35DIAS", "03-SOUND/STEMS/B.wav")))
 
 
 class InitTests(Base):
