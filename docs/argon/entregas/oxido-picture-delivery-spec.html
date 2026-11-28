@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OXIDO Picture Delivery Spec v0.1</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --accent:#0f5b78; --soft:#eef4f7; --warn:#8a4b00; --warnbg:#fff4e0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; background:#fff; }
+  .cover { height: 250mm; display:flex; flex-direction:column; justify-content:space-between; page-break-after: always; }
+  .cover .brand { font-size: 11pt; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .cover h1 { font-size: 30pt; line-height:1.1; margin: 0 0 6mm; }
+  .cover .sub { font-size: 13pt; color: var(--muted); }
+  .cover table { width: auto; }
+  .cover td { border:none; padding: 1mm 6mm 1mm 0; font-size: 10pt; }
+  h2 { font-size: 14pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 1.5mm; margin: 9mm 0 3mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+  p { margin: 0 0 2.5mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.6mm 2mm; text-align: left; vertical-align: top; font-size: 9pt; }
+  th { background: var(--soft); font-weight: 700; }
+  code, .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 8.6pt; }
+  .req { font-weight:700; color: var(--accent); white-space: nowrap; }
+  .opt { color: var(--muted); white-space: nowrap; }
+  .note { background: var(--warnbg); border-left: 3px solid var(--warn); padding: 2mm 3mm; margin: 3mm 0; font-size: 9pt; }
+  .box { background: var(--soft); padding: 2.5mm 3.5mm; margin: 3mm 0; }
+  ul, ol { margin: 0 0 3mm 5mm; padding-left: 3mm; }
+  li { margin-bottom: 1mm; }
+  .sign td { height: 14mm; }
+  .small { font-size: 8.5pt; color: var(--muted); }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="brand">OXIDO · ArGON Digital Film Preservation</div>
+  <div>
+    <h1>Especificación de entrega de imagen</h1>
+    <div class="sub">OXIDO Picture Delivery Spec · Perfil OXIDO de preservación (basado en EN 17650:2022)</div>
+  </div>
+  <table>
+    <tr><td><b>Versión</b></td><td>0.1 (borrador para revisión)</td></tr>
+    <tr><td><b>Fecha</b></td><td>28 de noviembre de 2026</td></tr>
+    <tr><td><b>Aplica a</b></td><td>Largometrajes, series y documentales para cine, OTT, TV y distribución tradicional</td></tr>
+    <tr><td><b>Destinatario</b></td><td>Laboratorios, salas de color, conformado, VFX y finishing</td></tr>
+  </table>
+</section>
+
+<h2>1. Objeto y alcance</h2>
+<p>Este documento establece los entregables de imagen que OXIDO requiere para cada obra y cada versión, con el fin de (a) entregarla a sus destinos de explotación y (b) <b>preservarla a largo plazo</b> en un <i>Cinema Preservation Package</i> conforme a la EN 17650:2022 y al Perfil OXIDO.</p>
+<p>Junto con la imagen se exige el <b>kit de reconstrucción de color</b> (sección 6), que permite reproducir el color aprobado en el futuro y volver a masterizar para pantallas que hoy no existen. Cualquier desviación debe acordarse por escrito con OXIDO <b>antes</b> de la entrega.</p>
+
+<h2>2. Definiciones</h2>
+<table>
+  <tr><th style="width:26%">Término</th><th>Definición</th></tr>
+  <tr><td>Máster fuente (DSM)</td><td><i>Digital Source Master</i>: la imagen final etalonada y conformada en máxima calidad, antes de cualquier compresión de distribución.</td></tr>
+  <tr><td>Textless</td><td>Fondos limpios (sin títulos, subtítulos incrustados ni gráficos) de todos los planos que llevan texto en la versión final.</td></tr>
+  <tr><td>DCP</td><td><i>Digital Cinema Package</i> para proyección en sala (SMPTE ST 429).</td></tr>
+  <tr><td>IMF</td><td><i>Interoperable Master Format</i> (SMPTE ST 2067): App #2E (studio), App #4 (cinema mezzanine), App #5 (ACES).</td></tr>
+  <tr><td>ACES</td><td><i>Academy Color Encoding System</i>. Contenedor de archivo: OpenEXR según SMPTE ST 2065-4.</td></tr>
+  <tr><td>Output Transform / ODT</td><td>Transformación que lleva la imagen del espacio de trabajo a una pantalla concreta (cine P3, HDR PQ, SDR Rec.709).</td></tr>
+</table>
+
+<h2>3. Especificación técnica general</h2>
+<table>
+  <tr><th style="width:28%">Parámetro</th><th>Requisito</th></tr>
+  <tr><td>Resolución</td><td>Resolución nativa del máster (4K DCI 4096×2160, UHD 3840×2160, 2K DCI 2048×1080, HD 1920×1080). Nunca escalado hacia arriba sin declararlo.</td></tr>
+  <tr><td>Relación de aspecto</td><td>Declarar la relación de aspecto de proyección (1.85, 2.39, 1.78…) y el <b>área activa</b> en píxeles (letterbox/pillarbox).</td></tr>
+  <tr><td>Frame rate</td><td>Nativo de la obra (23,976 / 24 / 25 / 29,97…), sin conversión. Toda conversión se entrega como derivada declarada.</td></tr>
+  <tr><td>Profundidad de bit</td><td>Secuencias: 10 bit (DPX) o 16 bit (TIFF / EXR half-float). Nunca 8 bit como máster.</td></tr>
+  <tr><td>Espacio de color</td><td>Declarado por máster: ACES AP0 (EXR), P3-D65/DCI, Rec.2020 PQ (HDR), Rec.709 (SDR) — con primarios, transferencia y matriz.</td></tr>
+  <tr><td>Timecode</td><td>Continuo y coherente con el CCSL/EDL. Inicio de acción en 01:00:00:00 salvo acuerdo.</td></tr>
+  <tr><td>Colas</td><td>Para secuencias y ficheros: cola de inicio con slate/negro, sin barras incrustadas en el máster; el slate se entrega también como fichero aparte.</td></tr>
+  <tr><td>Exactitud</td><td>Número de cuadros idéntico entre máster, textless (en su lista de eventos), sonido y CCSL.</td></tr>
+</table>
+
+<h2>4. Entregables por versión</h2>
+<h3>4.1 Obligatorios</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:26%">Entregable</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>P1</td><td>Máster fuente (DSM) sin compresión</td><td>Secuencia <b>DPX</b> (10/16 bit), <b>TIFF</b> 16 bit u <b>OpenEXR</b> (ACES ST 2065-4 en flujos ACES), en el espacio de trabajo, a resolución nativa. Uno por versión.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>P2</td><td>Textless</td><td>Fondos limpios de todos los planos con texto, en el mismo formato y espacio que P1, con lista de eventos (TC de cada fondo).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>P3</td><td>Máster de intercambio IMF</td><td>IMF App #2E (o App #5 si el flujo es ACES) con CPL por versión, incluyendo las pistas de sonido y subtítulos disponibles.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>P4</td><td>Kit de reconstrucción de color</td><td>Sección 6.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>P5</td><td>Documentación</td><td>EDL/AAF/XML de conformado final, lista de planos con VFX, informe de QC del laboratorio, ficha técnica (sección 3) y ficha de color.</td><td class="req">Obligatorio</td></tr>
+</table>
+
+<h3>4.2 Condicionales (si existen o si el destino lo exige)</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:26%">Entregable</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>Q1</td><td>DCP de sala</td><td><b>SMPTE DCP</b> (no Interop para archivo), sin cifrar (versión de archivo sin KDM), con su VOLINDEX/ASSETMAP/PKL/CPL. Si se distribuyó cifrado, además el DCP de archivo sin cifrar.</td><td class="opt">Si hay cine</td></tr>
+  <tr><td>Q2</td><td>Máster HDR</td><td>Rec.2020 PQ con metadatos estáticos (ST 2086, MaxCLL/MaxFALL) y, si aplica, metadatos <b>Dolby Vision</b> (XML) de la versión.</td><td class="opt">Si existe</td></tr>
+  <tr><td>Q3</td><td>Máster SDR derivado</td><td>Versión SDR (Rec.709) si se generó por trim o pase separado, con su metadata.</td><td class="opt">Si existe</td></tr>
+  <tr><td>Q4</td><td>Entregables de plataforma</td><td>IMF / ProRes según spec de cada OTT o distribuidor. Se preservan como <b>derivados</b>, con la spec aplicada.</td><td class="opt">Si existe</td></tr>
+  <tr><td>Q5</td><td>Créditos y títulos</td><td>Elementos de títulos y créditos con alfa, y proyecto de títulos; fuentes tipográficas con su licencia.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>Q6</td><td>VFX finales</td><td>Renders finales de planos VFX en EXR y, si es posible, sus elementos/precomps principales.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>Q7</td><td>Material de cámara original (OCF)</td><td>Ficheros de cámara originales (ARRIRAW, R3D, X-OCN, ProRes RAW…) usados en el corte, con sus metadatos y reportes de cámara.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>Q8</td><td>Proyecto de conformado/etalonaje</td><td>Export nativo (p. ej. DaVinci .drp/.dra). <b>Complemento</b>: no sustituye a P1–P4.</td><td class="opt">Recomendado</td></tr>
+</table>
+
+<h2>5. Formatos de máster aceptados para preservación</h2>
+<table>
+  <tr><th style="width:30%">Formato</th><th>Uso en el Perfil OXIDO</th></tr>
+  <tr><td>DPX / TIFF / OpenEXR (secuencias)</td><td>Máster fuente y textless. Formato principal de preservación.</td></tr>
+  <tr><td>IMF App #2E / #4 / #5</td><td>Máster de intercambio y de reconstrucción de versiones (ADSM = App #5 + ACES).</td></tr>
+  <tr><td>SMPTE DCP</td><td>Versión de sala, sin cifrar.</td></tr>
+  <tr><td>ProRes / DNx / H.264 / H.265</td><td><b>Solo derivados</b> (plataformas, proxies). No se aceptan como único máster.</td></tr>
+</table>
+<div class="note">La EN 17650 limita los formatos admitidos en su perfil restringido de conservación a largo plazo (DCP, IMF App #2E, #4, #5, secuencias DPX/TIFF/EXR). Los derivados se conservan como material complementario fuera de ese perfil.</div>
+
+<h2>6. Kit de reconstrucción de color</h2>
+<p>Por <b>cada versión</b> etalonada, el laboratorio o sala de color entrega:</p>
+<table>
+  <tr><th style="width:30%">Elemento</th><th>Formato</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>Ficha del pipeline de color</td><td>Flujo (ACES / gestión de color del software / Rec.709 directo), versión de ACES, espacio de trabajo, primarios, transferencia y matriz de cada máster.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Transformaciones de entrada</td><td>ID ACES de cada IDT o fichero si es propio; LUTs de cámara.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Transformaciones de salida</td><td>ID ACES de cada Output Transform/ODT por máster (cine, HDR, SDR), o LUT de salida equivalente.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Look (LMT / show LUT)</td><td><b>CLF</b> (Common LUT Format) preferido; CTL o .cube como copia.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>AMF</td><td>ACES Metadata File por versión (y por plano si existe), en flujos ACES.</td><td class="req">Si ACES</td></tr>
+  <tr><td>Corrección por plano</td><td><b>ASC CDL</b> (.cdl/.ccc) y/o EDL con CDL.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Display de referencia</td><td>Monitor/proyector, primarios, punto blanco, luminancia, entorno; metadatos HDR.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Fotogramas de referencia</td><td>TIFF/EXR de 10–20 planos clave en el espacio de trabajo <b>y</b> renderizados con cada salida.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>Cartas y patrones</td><td>Carta de color y patrones en EXR/DPX procesados por cada salida.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>Aprobación</td><td>Colorista, director de fotografía y/o director, fecha.</td><td class="req">Obligatorio</td></tr>
+</table>
+
+<h2>7. Nomenclatura y estructura de carpetas</h2>
+<p>Sin espacios ni guiones bajos. Campos separados por guion:</p>
+<p class="mono">&lt;OBRA&gt;-&lt;VERSION&gt;-&lt;TIPO&gt;-&lt;RES&gt;-&lt;COLOR&gt;.&lt;cuadro 7 dígitos&gt;.&lt;ext&gt;</p>
+<p>Ejemplos: <span class="mono">MIPELI-THEATRICAL-DSM-4KDCI-ACES.0086400.exr</span> · <span class="mono">MIPELI-THEATRICAL-TXL-4KDCI-ACES.0091233.exr</span></p>
+<p><b>TIPO</b>: DSM (máster fuente) · TXL (textless) · HDR · SDR · TTL (títulos) · VFX · REF (referencia). El número de cuadro corresponde al TC (p. ej. 01:00:00:00 a 24 fps = 0086400).</p>
+<div style="break-inside:avoid;page-break-inside:avoid"><p>Estructura de entrega:</p>
+<pre class="mono box">&lt;OBRA&gt;-&lt;VERSION&gt;/
+  01-DSM/   02-TEXTLESS/   03-IMF/   04-DCP/   05-HDR-SDR/
+  06-COLOR-KIT/   07-TITLES/   08-VFX/   09-OCF/   10-PROJECT/
+  11-DOCS/
+  CHECKSUMS.sha256</pre></div>
+
+<h2>8. Control de calidad en la recepción</h2>
+<p>OXIDO ejecuta un QC automático (ArGON / servidor Rocky) y una revisión visual. Una entrega se acepta cuando supera:</p>
+<ol>
+  <li>Formato: contenedor, resolución, profundidad, espacio de color y frame rate según la ficha técnica.</li>
+  <li>Integridad de secuencia: sin cuadros faltantes, duplicados ni saltos de numeración; TC continuo.</li>
+  <li>Duración: número de cuadros coherente con el CCSL de ArGON y con el sonido de la versión.</li>
+  <li>Contenido: detección de cuadros negros o flashes inesperados; niveles y gamut dentro de rango; metadatos HDR presentes si aplica.</li>
+  <li>Paquetes: validación de IMF (p. ej. Photon) y de DCP (p. ej. ClairMeta).</li>
+  <li>Textless: cada fondo coincide en TC con su plano en el máster.</li>
+  <li>Color: los fotogramas de referencia coinciden con el máster procesado por cada salida.</li>
+  <li>Integridad: los SHA-256 coinciden con <span class="mono">CHECKSUMS.sha256</span>.</li>
+</ol>
+<p>Los rechazos se comunican con el informe de QC; el proveedor reenvía <b>solo los elementos afectados</b>, con nuevo checksum.</p>
+
+<h2>9. Preservación</h2>
+<p>Los entregables aceptados se integran en el <i>Cinema Preservation Package</i>: secuencias como <i>imagePackage</i>, IMF/DCP como <i>componentizedPackage</i>, derivados como <i>audiovisualPackage</i> y el kit de color como paquete complementario. Se validan, se graban en dos cintas LTO independientes y se verifican periódicamente.</p>
+
+<h2>10. Aceptación</h2>
+<table class="sign">
+  <tr><th style="width:34%">Rol</th><th>Nombre</th><th style="width:22%">Firma</th><th style="width:16%">Fecha</th></tr>
+  <tr><td>Laboratorio / sala de color</td><td></td><td></td><td></td></tr>
+  <tr><td>Colorista / DF</td><td></td><td></td><td></td></tr>
+  <tr><td>OXIDO · Preservación</td><td></td><td></td><td></td></tr>
+</table>
+<p class="small">Referencias: EN 17650:2022 · SMPTE ST 429 (DCP) · SMPTE ST 2067 (IMF) · SMPTE ST 2065 (ACES) · ACES AMF y CLF (Academy) · ASC CDL · SMPTE ST 2086. Documento de trabajo de OXIDO; los requisitos de los destinos prevalecen sobre los valores orientativos indicados.</p>
+
+</body>
+</html>

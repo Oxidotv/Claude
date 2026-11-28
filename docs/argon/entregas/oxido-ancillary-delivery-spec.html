@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OXIDO Ancillary Delivery Spec v0.1</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm 16mm; }
+  :root { --ink:#1c2430; --muted:#5b6675; --line:#d5dbe3; --accent:#0f5b78; --soft:#eef4f7; --warn:#8a4b00; --warnbg:#fff4e0; }
+  * { box-sizing: border-box; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10pt; line-height: 1.45; margin: 0; background:#fff; }
+  .cover { height: 250mm; display:flex; flex-direction:column; justify-content:space-between; page-break-after: always; }
+  .cover .brand { font-size: 11pt; letter-spacing: .18em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  .cover h1 { font-size: 30pt; line-height:1.1; margin: 0 0 6mm; }
+  .cover .sub { font-size: 13pt; color: var(--muted); }
+  .cover table { width: auto; }
+  .cover td { border:none; padding: 1mm 6mm 1mm 0; font-size: 10pt; }
+  h2 { font-size: 14pt; color: var(--accent); border-bottom: 2px solid var(--accent); padding-bottom: 1.5mm; margin: 9mm 0 3mm; page-break-after: avoid; }
+  h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+  p { margin: 0 0 2.5mm; }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 1.6mm 2mm; text-align: left; vertical-align: top; font-size: 9pt; }
+  th { background: var(--soft); font-weight: 700; }
+  code, .mono { font-family: "SFMono-Regular", Menlo, Consolas, monospace; font-size: 8.6pt; }
+  .req { font-weight:700; color: var(--accent); white-space: nowrap; }
+  .opt { color: var(--muted); white-space: nowrap; }
+  .note { background: var(--warnbg); border-left: 3px solid var(--warn); padding: 2mm 3mm; margin: 3mm 0; font-size: 9pt; }
+  .box { background: var(--soft); padding: 2.5mm 3.5mm; margin: 3mm 0; }
+  ul, ol { margin: 0 0 3mm 5mm; padding-left: 3mm; }
+  li { margin-bottom: 1mm; }
+  .sign td { height: 14mm; }
+  .small { font-size: 8.5pt; color: var(--muted); }
+</style>
+</head>
+<body>
+<section class="cover">
+  <div class="brand">OXIDO · ArGON Digital Film Preservation</div>
+  <div>
+    <h1>Especificación de entrega de subtítulos, documentación y materiales complementarios</h1>
+    <div class="sub">OXIDO Ancillary Delivery Spec · Perfil OXIDO de preservación (basado en EN 17650:2022)</div>
+  </div>
+  <table>
+    <tr><td><b>Versión</b></td><td>0.1 (borrador para revisión)</td></tr>
+    <tr><td><b>Fecha</b></td><td>28 de noviembre de 2026</td></tr>
+    <tr><td><b>Aplica a</b></td><td>Largometrajes, series y documentales para cine, OTT, TV y distribución tradicional</td></tr>
+    <tr><td><b>Destinatario</b></td><td>Productoras, casas de subtitulado y accesibilidad, coordinación de postproducción</td></tr>
+  </table>
+</section>
+
+<h2>1. Objeto y alcance</h2>
+<p>Este documento establece los entregables de <b>subtítulos, accesibilidad, reportes, documentación y materiales complementarios</b> que OXIDO requiere para cada obra y versión. Sin ellos la obra no puede reexplotarse ni entenderse en el futuro: la imagen y el sonido son la obra; estos materiales son su <b>memoria</b>.</p>
+<p>Varios de estos documentos (CCSL, cast, créditos, música, subtítulos) se elaboran o se validan directamente en <b>ArGON</b>; en ese caso la fuente válida es la versión aprobada en ArGON.</p>
+
+<h2>2. Principios de formato</h2>
+<table>
+  <tr><th style="width:28%">Tipo de contenido</th><th>Formato de preservación</th><th style="width:28%">Además (acceso / compatibilidad)</th></tr>
+  <tr><td>Documentos de texto</td><td><b>PDF/A</b> (PDF/A-2 o superior)</td><td>Original editable (DOCX, Pages…)</td></tr>
+  <tr><td>Tablas y listas</td><td><b>CSV o XML</b> con estructura documentada</td><td>XLSX y PDF/A</td></tr>
+  <tr><td>Imágenes fijas</td><td><b>TIFF</b> sin compresión o con LZW, 16 bit si procede</td><td>JPEG/PNG para consulta</td></tr>
+  <tr><td>Subtítulos</td><td><b>IMSC1 (TTML)</b> o SMPTE-TT/DCST según el uso</td><td>SRT/WebVTT/SCC como derivados</td></tr>
+  <tr><td>Listas de montaje</td><td><b>EDL (CMX 3600)</b> + AAF/XML</td><td>Proyecto nativo como complemento</td></tr>
+  <tr><td>Tipografías</td><td>Fichero de fuente (OTF/TTF)</td><td>Licencia en PDF/A</td></tr>
+</table>
+<div class="box"><b>Regla OXIDO:</b> ningún material se preserva <b>solo</b> en un formato propietario o editable. Siempre existe una copia en formato abierto y estable (PDF/A, CSV/XML, TIFF, TTML).</div>
+
+<h2>3. Subtítulos y accesibilidad</h2>
+<h3>3.1 Entregables por versión e idioma</h3>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:28%">Entregable</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>T1</td><td>Subtítulos completos</td><td>Un fichero por idioma de cada versión (código BCP-47).</td><td class="req">Por idioma entregado</td></tr>
+  <tr><td>T2</td><td>Forced narratives (FN)</td><td>Subtítulos forzados de diálogos en otro idioma y textos en pantalla, por idioma.</td><td class="req">Si existen</td></tr>
+  <tr><td>T3</td><td>Subtítulos para sordos (SDH) / closed captions</td><td>SDH en IMSC1; para TV de EE. UU., además captions CEA-608/708 (SCC) como derivado.</td><td class="req">Si destino lo exige</td></tr>
+  <tr><td>T4</td><td>Subtítulos de cine</td><td>DCST (SMPTE ST 428-7) con sus fuentes, tal como van en el DCP.</td><td class="opt">Si hay cine</td></tr>
+  <tr><td>T5</td><td>Audiodescripción (guion)</td><td>Guion de AD con TC en PDF/A (el audio va en la spec de sonido).</td><td class="opt">Si existe</td></tr>
+  <tr><td>T6</td><td>Tipografías</td><td>Fuentes utilizadas y su licencia.</td><td class="req">Si se usan</td></tr>
+</table>
+<h3>3.2 Requisitos técnicos</h3>
+<table>
+  <tr><th style="width:28%">Parámetro</th><th>Requisito</th></tr>
+  <tr><td>Base de tiempo</td><td>TC y frame rate de la versión de imagen; declarar <i>drop-frame</i> si aplica. Sin desfase respecto al máster.</td></tr>
+  <tr><td>Codificación</td><td>UTF-8. Caracteres del idioma completos (acentos, ñ, signos de apertura).</td></tr>
+  <tr><td>Reglas editoriales</td><td>Según la guía del destino (velocidad de lectura, caracteres por línea, líneas por subtítulo, cambios de plano). En ausencia de guía, las reglas de QC de ArGON.</td></tr>
+  <tr><td>Posición</td><td>Indicar posicionamiento alto cuando cubre textos en pantalla; estilos (itálicas) codificados, no simulados.</td></tr>
+  <tr><td>Nombres</td><td class="mono">&lt;OBRA&gt;-&lt;VERSION&gt;-&lt;IDIOMA&gt;-&lt;TIPO&gt;.ttml &nbsp; (TIPO = SUB · FN · SDH · CC · DCST)</td></tr>
+</table>
+
+<h2>4. Reportes y documentación técnica</h2>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:30%">Documento</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>R1</td><td>CCSL (Combined Continuity &amp; Spotting List)</td><td>Por versión, generado y aprobado en ArGON. PDF/A + XLSX + export estructurado.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R2</td><td>Lista de diálogos</td><td>Transcripción con TC y personaje, por versión e idioma original.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R3</td><td>Cue sheet musical</td><td>Por versión, desde el módulo de Música de ArGON (títulos, autores, editoriales, usos, duraciones).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R4</td><td>Créditos</td><td>Main titles y end credits transcritos (texto exacto) y su correspondencia con los elementos gráficos.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R5</td><td>Cast list</td><td>Personajes, intérpretes y, si existen, fotos de referencia (desde ArGON).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R6</td><td>Informes de QC</td><td>QC de imagen, sonido y subtítulos de laboratorios y de destinos (incluidos rechazos y su resolución).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R7</td><td>Listas de montaje</td><td>EDL/AAF/XML de conformado final por versión; lista de planos VFX.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>R8</td><td>Reportes de rodaje</td><td>Reportes de cámara, de sonido directo, de script/continuidad y de laboratorio de dailies.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>R9</td><td>Guion</td><td>Guion final (rodaje) y, si existe, transcripción final (<i>as broadcast</i>).</td><td class="opt">Recomendado</td></tr>
+  <tr><td>R10</td><td>Memo de entrega</td><td>Lista de lo entregado por proveedor, con versiones y checksums (transmittal).</td><td class="req">Obligatorio</td></tr>
+</table>
+
+<h2>5. Documentación legal y de derechos</h2>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:30%">Documento</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>L1</td><td>Cadena de titularidad</td><td>Contratos que acreditan los derechos sobre la obra (guion, dirección, producción).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>L2</td><td>Licencias de música</td><td>Sincronización y master use, con territorios, medios y plazos.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>L3</td><td>Licencias de material de archivo</td><td>Imágenes, sonidos y fotografías de terceros incluidos en la obra.</td><td class="req">Si existen</td></tr>
+  <tr><td>L4</td><td>Licencias de tipografías y software de títulos</td><td>Para fuentes usadas en créditos y subtítulos.</td><td class="opt">Si existen</td></tr>
+  <tr><td>L5</td><td>Clasificación y certificados</td><td>Clasificación por territorio, certificados de origen/nacionalidad, depósito legal.</td><td class="opt">Si existen</td></tr>
+  <tr><td>L6</td><td>Seguros / E&amp;O</td><td>Póliza de errores y omisiones cuando el distribuidor la exija.</td><td class="opt">Si existe</td></tr>
+</table>
+<div class="note">Los documentos legales se preservan con acceso restringido. OXIDO no valida su contenido jurídico; registra su existencia, versión e integridad.</div>
+
+<h2>6. Metadatos descriptivos y materiales de promoción</h2>
+<table>
+  <tr><th style="width:6%">#</th><th style="width:30%">Material</th><th>Detalle</th><th style="width:12%">Nivel</th></tr>
+  <tr><td>M1</td><td>Ficha de la obra</td><td>Título original y traducidos, año, país, duración por versión, ISAN/EIDR, director, productoras, idiomas (EN 15744). Se completa en ArGON.</td><td class="req">Obligatorio</td></tr>
+  <tr><td>M2</td><td>Sinopsis</td><td>Corta y larga, en idioma original y en inglés (otros idiomas si existen).</td><td class="req">Obligatorio</td></tr>
+  <tr><td>M3</td><td>Key art y póster</td><td>Archivos gráficos finales (TIFF) y, si es posible, capas abiertas.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>M4</td><td>Fotos fijas</td><td>Selección de stills de rodaje y de la obra, con créditos de fotografía.</td><td class="opt">Recomendado</td></tr>
+  <tr><td>M5</td><td>Tráiler y piezas promocionales</td><td>Con sus propias entregas de imagen y sonido (aplican las specs de imagen y sonido de OXIDO).</td><td class="opt">Recomendado</td></tr>
+  <tr><td>M6</td><td>EPK</td><td>Entrevistas, making-of, notas de prensa.</td><td class="opt">Si existe</td></tr>
+</table>
+
+<h2>7. Estructura de entrega</h2>
+<div style="break-inside:avoid;page-break-inside:avoid">
+<pre class="mono box">&lt;OBRA&gt;-&lt;VERSION&gt;-ANCILLARY/
+  01-SUBTITLES/&lt;IDIOMA&gt;/   02-ACCESSIBILITY/   03-REPORTS/
+  04-EDIT-LISTS/   05-PRODUCTION-REPORTS/   06-SCRIPT/
+  07-LEGAL/        08-METADATA/   09-PROMO/   10-FONTS/
+  TRANSMITTAL.pdf
+  CHECKSUMS.sha256</pre></div>
+<p>Sin espacios ni guiones bajos en los nombres. Cada documento indica la versión de la obra a la que corresponde.</p>
+
+<h2>8. Control de calidad en la recepción</h2>
+<ol>
+  <li>Inventario: lo recibido coincide con el memo de entrega (R10) y con la checklist de la versión.</li>
+  <li>Formatos: PDF/A válido (p. ej. veraPDF), CSV/XML legibles, TIFF sin errores, TTML válido.</li>
+  <li>Subtítulos: sincronía con la imagen, cobertura completa, reglas editoriales del destino, sin solapes; verificación con las reglas de QC de ArGON.</li>
+  <li>Coherencia: CCSL, lista de diálogos, créditos y cue sheet corresponden a la misma versión (TC y duración).</li>
+  <li>Integridad: los SHA-256 coinciden con <span class="mono">CHECKSUMS.sha256</span>.</li>
+</ol>
+
+<h2>9. Preservación</h2>
+<p>En el <i>Cinema Preservation Package</i>: subtítulos como <i>timedTextPackage</i>; documentos, reportes, legales y promoción como paquetes complementarios (<i>extraPackage</i> / <i>ancillaryData</i>); ficha y sinopsis en los metadatos descriptivos de la obra y de cada versión. Se validan, se graban en dos cintas LTO y se verifican periódicamente. Los documentos legales mantienen acceso restringido.</p>
+
+<h2>10. Aceptación</h2>
+<table class="sign">
+  <tr><th style="width:34%">Rol</th><th>Nombre</th><th style="width:22%">Firma</th><th style="width:16%">Fecha</th></tr>
+  <tr><td>Productora / coordinación de post</td><td></td><td></td><td></td></tr>
+  <tr><td>Casa de subtitulado / accesibilidad</td><td></td><td></td><td></td></tr>
+  <tr><td>OXIDO · Preservación</td><td></td><td></td><td></td></tr>
+</table>
+<p class="small">Referencias: EN 17650:2022 · EN 15744 · W3C IMSC1 (TTML) · SMPTE ST 428-7 (DCST) · CEA-608/708 · ISO 19005 (PDF/A) · CMX 3600. Documento de trabajo de OXIDO; los requisitos de los destinos prevalecen.</p>
+
+</body>
+</html>

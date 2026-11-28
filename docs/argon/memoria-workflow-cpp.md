@@ -167,6 +167,7 @@ del proceso y el registro de las decisiones tomadas.
 | D6 | 2026-11-28 | Validación externa (socio en USA) **opcional** | La norma no la exige; aporta confianza y una copia fuera del edificio |
 | D8 | 2026-11-28 | Incluir un **kit de reconstrucción de color** (ACES/AMF/CLF/CDL, display de referencia, fotogramas de referencia) como regla del Perfil OXIDO | Tomado de ADSM: que el color aprobado se pueda reconstruir a futuro |
 | D9 | 2026-11-28 | **Protocolo de sonido**: BWF 48/24, printmaster + DME + M&E obligatorios, kit de reconstrucción sonora, ADM BWF para inmersivo y QC automático | Equilibrar el rigor de imagen y sonido; el M&E y los stems permiten doblajes y remezclas futuras |
+| D10 | 2026-11-28 | **Tres specs de entrega** (imagen + color, sonido, complementarios) con la misma estructura: formato técnico, entregables obligatorios y condicionales, nomenclatura sin guion bajo, `CHECKSUMS.sha256`, QC de recepción (`picture_qc`, `audio_qc`, `ancillary_qc`) y hoja de aceptación | El CPP solo es tan completo como lo que se recibe; las specs fijan la entrega desde el origen. Formatos abiertos obligatorios (PDF/A, CSV/XML, TIFF, IMSC1) |
 | D7 | pendiente | Comprar EN 17650, CEN/TR 17862 y EN 15744 | Hacen falta para la tabla de mapeo de metadatos |
 
 ## 8. ¿Versión propia o norma europea? (análisis de D1)
@@ -250,5 +251,6 @@ inventario de producción previo a la preservación) y siempre **exportable** al
 - [ ] Redactar el "Perfil OXIDO" v0.1 (primera regla: kit de color, D8).
 - [ ] Entidad `ColorPipeline` en ArGON y trabajo `color_refs` en Rocky.
 - [ ] Entidad `SoundDeliverable`, trabajo `audio_qc` y "OXIDO Sound Delivery Spec" (D9).
+- [ ] Trabajos `picture_qc` y `ancillary_qc`; versión en inglés de las tres specs (D10).
 - [ ] Seguir el GitLab `cst-cpp`, donde está anunciada una herramienta todo en uno y un
       registro de metadatos.

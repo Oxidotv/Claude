@@ -10,7 +10,9 @@ quién lo hace y dónde queda registrado. El detalle técnico está en los docum
 | `memoria-workflow-cpp.md` | Flujo completo del CPP, registro de decisiones y pendientes |
 | `diseno-modulo-cpp.md` | Diseño técnico: entidades, trabajos de Rocky, almacenamiento y color |
 | `protocolo-sonido.md` | Protocolo de sonido (fundamentos y reglas del Perfil OXIDO) |
-| `entregas/OXIDO-Sound-Delivery-Spec-v0.1.pdf` | **Documento para enviar a los estudios de sonido** |
+| `entregas/OXIDO-Picture-Delivery-Spec-v0.1.pdf` | **Para enviar a laboratorios, salas de color, VFX y finishing** |
+| `entregas/OXIDO-Sound-Delivery-Spec-v0.1.pdf` | **Para enviar a los estudios de sonido** |
+| `entregas/OXIDO-Ancillary-Delivery-Spec-v0.1.pdf` | **Para enviar a productoras y casas de subtitulado (subtítulos, reportes, legales, promo)** |
 | `investigacion-cpp-en17650.md` | Investigación de la norma, cenpackager y CaPPuSChIno |
 
 ---
@@ -34,16 +36,38 @@ quién lo hace y dónde queda registrado. El detalle técnico está en los docum
    determinan el loudness y los formatos.
 
 ## Capítulo 3 · Entrega y recepción de imagen y color
-*(Detalle: `diseno-modulo-cpp.md` §9 y `memoria-workflow-cpp.md` paso 1.)*
-1. Solicitar al laboratorio o sala de color el máster (DCP/IMF/secuencias) y el **kit de
-   reconstrucción de color**:
-   - pipeline y espacio de trabajo;
-   - output transforms;
-   - LMT (CLF), CDL y AMF;
-   - display de referencia;
-   - fotogramas de referencia.
-2. Registrar el `ColorPipeline` de cada versión.
-3. Sin el kit mínimo, ArGON no permite construir el CPP.
+*(Spec para proveedores: `entregas/OXIDO-Picture-Delivery-Spec-v0.1.pdf`. Detalle técnico: `diseno-modulo-cpp.md` §9.)*
+
+### 3.1 Antes del finishing
+1. Enviar la **OXIDO Picture Delivery Spec** con:
+   - el código de la obra y las versiones;
+   - los destinos (cine, OTT, TV) y sus specs vigentes;
+   - si habrá HDR / Dolby Vision y si el flujo es ACES.
+2. Firmar la hoja de aceptación (sección 10 de la spec).
+
+### 3.2 Recepción
+1. Entrega en la estructura `01-DSM … 11-DOCS` con `CHECKSUMS.sha256`. Copiar al QNAP
+   verificando los checksums.
+2. Registrar en ArGON los masters de la versión y el **`ColorPipeline`** (kit de color).
+3. Lanzar **`picture_qc`** (Rocky). Comprueba:
+   - formato, resolución, bits, espacio de color y fps;
+   - secuencia sin huecos ni duplicados;
+   - número de cuadros coherente con el CCSL y el sonido;
+   - negros y flashes, niveles y metadatos HDR;
+   - validación IMF (Photon) y DCP (ClairMeta);
+   - textless contra el máster;
+   - fotogramas de referencia de color;
+   - checksums.
+
+### 3.3 Checklist mínima por versión
+- [ ] Máster fuente sin compresión (DPX/TIFF/EXR)
+- [ ] Textless con lista de eventos
+- [ ] IMF App #2E (o #5 si es ACES)
+- [ ] DCP SMPTE sin cifrar (si hay cine)
+- [ ] HDR + metadatos / SDR derivado (si existen)
+- [ ] Kit de reconstrucción de color completo
+- [ ] EDL/AAF/XML de conformado, lista de VFX e informe de QC del laboratorio
+- [ ] `picture_qc` aprobado y color aprobado (colorista / DF / director)
 
 ## Capítulo 4 · Entrega y recepción de sonido
 
@@ -83,8 +107,39 @@ quién lo hace y dónde queda registrado. El detalle técnico está en los docum
 - [ ] Cue sheet musical y licencias (desde el módulo de Música de ArGON)
 - [ ] `audio_qc` aprobado
 
+## Capítulo 4b · Subtítulos, reportes y materiales complementarios
+*(Spec para proveedores: `entregas/OXIDO-Ancillary-Delivery-Spec-v0.1.pdf`.)*
+
+1. Enviar la **OXIDO Ancillary Delivery Spec** a la productora y a la casa de subtitulado o
+   accesibilidad.
+2. **Desde ArGON** (fuente válida): CCSL, cast, créditos, cue sheet musical y subtítulos
+   revisados con las reglas de QC de ArGON. Exportarlos en PDF/A + XLSX/CSV.
+3. **Recibir del proveedor:**
+   - subtítulos por idioma (IMSC1; FN, SDH/CC y DCST si aplican);
+   - lista de diálogos, informes de QC, EDL/AAF;
+   - reportes de rodaje y guion;
+   - documentación legal, ficha y sinopsis, key art, stills y tráiler;
+   - memo de entrega con checksums.
+4. Lanzar **`ancillary_qc`**. Comprueba:
+   - inventario contra el memo;
+   - PDF/A válido (veraPDF), TTML válido;
+   - sincronía y reglas de los subtítulos;
+   - coherencia de versión entre CCSL, diálogos, créditos y cue sheet;
+   - checksums.
+5. Los documentos **legales** se marcan como de acceso restringido.
+
+### Checklist mínima por versión
+- [ ] Subtítulos por idioma entregado (+ FN, SDH/CC si aplica)
+- [ ] CCSL, lista de diálogos, créditos, cast y cue sheet (ArGON)
+- [ ] Informes de QC de imagen, sonido y subtítulos
+- [ ] EDL/AAF/XML final y lista de VFX
+- [ ] Cadena de titularidad y licencias de música (y de archivo si existe)
+- [ ] Ficha de la obra (EN 15744) y sinopsis
+- [ ] Memo de entrega con checksums
+- [ ] `ancillary_qc` aprobado
+
 ## Capítulo 5 · Construcción y validación del CPP
-1. Con imagen, color y sonido aprobados, pulsar **Crear CPP** en la versión. Rocky ejecuta
+1. Con imagen y color, sonido y complementarios aprobados (capítulos 3, 4 y 4b), pulsar **Crear CPP** en la versión. Rocky ejecuta
    `cpp_build`.
 2. Rocky ejecuta **`cpp_validate`** (XSD + CaPPuSChIno, perfil CST).
 3. Revisar los fallos por fichero y regla. Corregir y volver a construir.
@@ -107,3 +162,4 @@ quién lo hace y dónde queda registrado. El detalle técnico está en los docum
 | Versión | Fecha | Cambios |
 |---|---|---|
 | 0.1 | 2026-11-28 | Primera versión: alta, imagen/color, sonido (con Atmos y destinos OTT/tradicionales), CPP, LTO y mantenimiento |
+| 0.2 | 2026-11-28 | Specs de imagen y de complementarios; capítulos 3 y 4b; QC `picture_qc` y `ancillary_qc` |
