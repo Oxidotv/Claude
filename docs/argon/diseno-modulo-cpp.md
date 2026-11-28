@@ -166,3 +166,31 @@ filmotecas en el CEN/TC 457). Validado en un entorno real con StudioCanal.
 No. El informe explica el *cómo* y las erratas, pero no contiene las tablas de campos de
 EBUCore descriptivo (obra/variante) ni la lista completa de restricciones. Para el mapeo del
 punto 4 siguen haciendo falta **EN 17650** y **CEN/TR 17862**, y conviene también **EN 15744**.
+
+## 8. Almacenamiento (decisión: QNAP + LTO‑8/9)
+
+| Pieza | Papel | Notas |
+|---|---|---|
+| **NAS QNAP** (montado en Rocky por NFS, idealmente a 10 GbE) | Zona de trabajo: aquí cenpackager crea el CPP y CaPPuSChIno lo valida | Tamaño orientativo: con 8 bahías en RAID 6 caben varios proyectos a la vez (un largo en DPX 4K ocupa unos 8–10 TB, en 2K unos 2–3 TB, un DCP o IMF entre cientos de GB y 1 TB) |
+| **Unidad LTO‑9** (conectada a Rocky por SAS) | Copia de preservación en **LTFS**, con dos cintas por paquete (A y B) | LTO‑9 tiene 18 TB nativos y lee y escribe también cintas LTO‑8, lo que permite reutilizar cinta LTO‑8. Las cintas LTO‑9 nuevas pasan una calibración inicial (de minutos a unas 2 h) |
+| **Cinta B o socio de USA** | Copia fuera del edificio | Regla 3‑2‑1 |
+
+### Nuevos tipos de trabajo para Rocky
+- `lto_write`: escribe el CPP validado en las cintas A y B (LTFS) y después **relee la cinta
+  y compara los SHA‑256** con los packing lists. El paquete solo se marca como `archived`
+  cuando las dos cintas coinciden.
+- `fixity` sobre LTO: periódico (por ejemplo, anual), porque exige leer la cinta entera.
+- Cuando el paquete está `archived` y verificado en las dos cintas, la copia del QNAP se puede
+  liberar o mantener según la política de cada cliente.
+
+### Inventario
+`CppPackage.storage_locations[]` = `[{ medium: "LTO-9", barcode, copy: "A"|"B", site,
+written_at, verified_at }]`. Se puede reutilizar el modelo de la entidad `Archival` de la app
+Oxido (tipo LTO, LTFS/TAR, identificadores, cajón, empresa de archivo).
+
+### Obsolescencia
+Las unidades LTO leen solo una o dos generaciones anteriores. Según lo anunciado, LTO‑10 rompe
+la compatibilidad con cintas anteriores (hay que confirmarlo con el fabricante). Por eso hace
+falta un plan de **migración de cintas cada 1–2 generaciones**, que es lo que gestionaría el
+módulo "Obsolescence" de ArGON. Cada migración queda registrada como evento PREMIS
+`migration`.
