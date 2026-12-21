@@ -352,6 +352,9 @@ class ApiTests(Base):
         self.assertEqual(answer["ChangeFileInfo"]["MetaData"]["operator"], "ana@oxido.tv")
         self.assertTrue(self.hook("pre-create", meta, auth="Bearer sess-bad")["RejectUpload"])
         self.assertTrue(self.hook("pre-create", meta, auth="")["RejectUpload"])
+        # The same session opens the packing list; a bad one does not.
+        self.assertEqual(self.request("GET", "/api/projects/p1/manifest", token="sess-ok")[0], 200)
+        self.assertEqual(self.request("GET", "/api/projects/p1/manifest", token="sess-bad")[0], 401)
 
     def test_tusd_post_finish_ingests(self):
         data = b"wav-data"

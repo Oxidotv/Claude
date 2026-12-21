@@ -66,6 +66,14 @@ def make_handler(ingest, config):
         given = auth_header[7:] if auth_header.startswith("Bearer ") else ""
         return hmac.compare_digest(given.encode(), token.encode())
 
+    def caller(auth_header):
+        """Quién llama: ("token", None) con el token de ingesta, ("user", usuario) con una sesión
+        de ArGON válida (app de Mac dentro de ArGON), o (None, None)."""
+        if authorized(auth_header):
+            return "token", None
+        user = session_user(config, auth_header)
+        return ("user", user) if user else (None, None)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "argon-ingest/0.1"
 
@@ -92,8 +100,8 @@ def make_handler(ingest, config):
             try:
                 if self.path == "/health":
                     return self._json(200, {"ok": True})
-                if not authorized(self.headers.get("Authorization", "")):
-                    return self._json(401, {"ok": False, "error": "Invalid ingest token"})
+                if not caller(self.headers.get("Authorization", ""))[0]:
+                    return self._json(401, {"ok": False, "error": "Sign in to ArGON"})
                 if self.path == "/api/projects":
                     projects = list(ingest.projects(refresh=True).values())
                     return self._json(200, {"ok": True, "projects": projects})
@@ -135,14 +143,17 @@ def make_handler(ingest, config):
 
         def _lookup(self, project_id):
             """¿Ya está en Rocky? body: { files: [{sha256, size, name, slot, language}], operator }"""
-            if not authorized(self.headers.get("Authorization", "")):
-                return self._json(401, {"ok": False, "error": "Invalid ingest token"})
+            kind, user = caller(self.headers.get("Authorization", ""))
+            if not kind:
+                return self._json(401, {"ok": False, "error": "Sign in to ArGON"})
             try:
                 body = self._body()
+                # Con sesión de ArGON, quien registra es el dueño de la sesión.
+                operator = user["email"] if user else str(body.get("operator", ""))[:200]
                 files = [item for item in (body.get("files") or [])[:500]
                          if SHA.match(str(item.get("sha256", "")).lower())]
                 results = ingest.lookup(project_id, files, adopt=body.get("adopt", True) is not False,
-                                        operator=str(body.get("operator", ""))[:200])
+                                        operator=operator)
                 return self._json(200, {"ok": True, "results": results})
             except IngestError as error:
                 return self._json(error.status, {"ok": False, "error": str(error)})

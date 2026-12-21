@@ -22,6 +22,8 @@ final class ArgonBrowser: NSObject, ObservableObject {
     @Published var canGoBack = false
     @Published var canGoForward = false
     @Published var unreachable: String?
+    /// The Ingest page asked for the native Ingest window (phase 2).
+    @Published var ingestRequest: IngestRequest?
 
     let webView: WKWebView
     private var observations: [NSKeyValueObservation] = []
@@ -33,10 +35,13 @@ final class ArgonBrowser: NSObject, ObservableObject {
         // The web app can tell it runs inside the Mac app (for the native Ingest, phase 2).
         configuration.applicationNameForUserAgent = "ArGON-Mac/0.1"
         configuration.preferences.isElementFullscreenEnabled = true
+        let bridge = IngestBridge()
+        configuration.userContentController.add(bridge, name: "argonIngest")
         webView = WKWebView(frame: .zero, configuration: configuration)
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         super.init()
+        bridge.browser = self
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -58,6 +63,16 @@ final class ArgonBrowser: NSObject, ObservableObject {
     }
 
     var host: String? { ArgonServer.url.host }
+
+    /// The signed-in ArGON session (the web app keeps it in this page's local storage).
+    /// The native Ingest uses it so Rocky knows who sends each file.
+    func sessionToken() async -> String? {
+        let value = try? await webView.evaluateJavaScript("window.localStorage.getItem('base44_access_token')")
+        guard var token = value as? String, !token.isEmpty else { return nil }
+        if token.hasPrefix("\""), let data = token.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(String.self, from: data) { token = decoded }
+        return token
+    }
 
     func goHome() {
         unreachable = nil
@@ -216,4 +231,25 @@ struct ArgonWebView: NSViewRepresentable {
     let browser: ArgonBrowser
     func makeNSView(context: Context) -> WKWebView { browser.webView }
     func updateNSView(_ view: WKWebView, context: Context) {}
+}
+
+struct IngestRequest: Equatable {
+    let projectID: String
+    let title: String
+    let nonce = UUID()
+}
+
+/// Messages from the ArGON page: window.webkit.messageHandlers.argonIngest.postMessage({projectId, title}).
+/// Only pages from Rocky are listened to.
+final class IngestBridge: NSObject, WKScriptMessageHandler {
+    weak var browser: ArgonBrowser?
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let browser, message.frameInfo.isMainFrame,
+              message.frameInfo.securityOrigin.host == ArgonServer.url.host,
+              let body = message.body as? [String: Any],
+              let projectID = body["projectId"] as? String, !projectID.isEmpty else { return }
+        let title = body["title"] as? String ?? "Project"
+        Task { @MainActor in browser.ingestRequest = IngestRequest(projectID: projectID, title: title) }
+    }
 }

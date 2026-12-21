@@ -5,11 +5,13 @@ import SwiftUI
 @main
 struct ArgonApp: App {
     @StateObject private var browser = ArgonBrowser()
+    @StateObject private var queue = IngestQueue()
 
     var body: some Scene {
         WindowGroup {
-            MainView(browser: browser)
+            MainView(browser: browser, queue: queue)
                 .frame(minWidth: 1000, minHeight: 640)
+                .onAppear { queue.sessionToken = { [browser] in await browser.sessionToken() } }
         }
         .windowToolbarStyle(.unifiedCompact)
         .commands {
@@ -28,6 +30,9 @@ struct ArgonApp: App {
                 Button("Reload") { browser.reload() }
                     .keyboardShortcut("r", modifiers: .command)
             }
+            CommandMenu("Ingest") {
+                IngestMenuButton()
+            }
             CommandGroup(after: .toolbar) {
                 Button("Zoom In") { browser.zoom(0.1) }
                     .keyboardShortcut("+", modifiers: .command)
@@ -39,14 +44,29 @@ struct ArgonApp: App {
             }
         }
 
+        Window("Ingest", id: "ingest") {
+            IngestWindow(queue: queue)
+                .frame(minWidth: 820, minHeight: 480)
+        }
+
         Settings {
             SettingsView(browser: browser)
         }
     }
 }
 
+struct IngestMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+    var body: some View {
+        Button("Show Ingest Queue") { openWindow(id: "ingest") }
+            .keyboardShortcut("i", modifiers: [.command, .shift])
+    }
+}
+
 struct MainView: View {
     @ObservedObject var browser: ArgonBrowser
+    @ObservedObject var queue: IngestQueue
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         ZStack {
@@ -56,6 +76,11 @@ struct MainView: View {
             }
         }
         .navigationTitle(browser.title)
+        .onChange(of: browser.ingestRequest) { request in
+            guard let request else { return }
+            queue.open(projectID: request.projectID, title: request.title)
+            openWindow(id: "ingest")
+        }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
                 Button { browser.back() } label: { Image(systemName: "chevron.left") }
