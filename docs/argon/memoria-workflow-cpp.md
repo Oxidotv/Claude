@@ -248,6 +248,7 @@ inventario de producción previo a la preservación) y siempre **exportable** al
 - [x] Tipos de trabajo `cpp_build`, `cpp_validate`, `lto_write` y `fixity` en ArGON (funciones `cppPackage`, `cppJob`, `workerPull`/`workerFinish`) y en Rocky (`rocky-ingest/argon_ingest/cpp_worker.py`); pantallas **CPP Package** y **Fixity** (2026-12-21). Pendiente: probar con cenpackager y CaPPuSChIno reales en Rocky.
 - [x] Módulo **Inventory** (soportes físicos, movimientos, lotes) (2026-12-21).
 - [x] Módulo **Provenance**: línea de tiempo de sólo lectura por proyecto (archivos en Rocky, versiones, eventos CPP, movimientos de soportes y trabajos terminados de Rocky), con filtros, CSV e informe de procedencia imprimible/PDF. Función `provenance`; no crea datos nuevos (2026-12-21).
+- [x] Módulo **Rights** (entidad `RightsRecord`, función `rights`, sólo admins leen y editan): cadena de titularidad y licencias (música, archivo, talento, distribución…), territorios ISO, medios, plazo o perpetuidad, exclusividad, restricciones y crédito obligatorio; avisos a 180/90 días del vencimiento; cobertura de cues de música por licencias vigentes. Los contratos firmados quedan en Rocky (`06-LEGAL`) y ArGON sólo guarda la ruta. Los derechos aparecen en Provenance sólo para admins (2026-12-21).
 - [ ] Instalar en Rocky mediainfo, cenpackager, CaPPuSChIno (Podman) y LTFS, y conectar la
       unidad LTO‑9 por SAS.
 - [ ] Dimensionar el QNAP y montarlo en Rocky (NFS a 10 GbE).
