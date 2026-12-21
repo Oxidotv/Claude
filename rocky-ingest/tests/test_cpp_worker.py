@@ -1,4 +1,5 @@
 import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -259,6 +260,68 @@ class ValidateTests(Base):
         self.assertEqual(calls[0][:3], ["cappuschino", "--pkg", pkg])
         self.assertTrue(result["report_key"].startswith("99-CPP/35DIAS-ISAN-0000.reports/"))
         self.assertGreaterEqual(result["warnings"], 1)  # aviso: XSD omitido (sin xmllint)
+
+
+class StatusBoardTests(Base):
+    """El worker CPP escribe su estado para el tablero /status/ de Rocky."""
+
+    def setUp(self):
+        super().setUp()
+        self.status = os.path.join(self.root, "status", "cpp-worker.json")
+        os.makedirs(os.path.dirname(self.status))
+        self.settings.status_file = self.status
+
+    def read(self):
+        with open(self.status, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_empty_pull_marks_idle(self):
+        self.worker(FakeArgon(), FakeCenpackager()).run_once()
+        data = self.read()
+        self.assertEqual(data["state"], "idle")
+        self.assertEqual(data["kind"], "cpp")
+        self.assertEqual(data["types"], cpp_worker.CPP_JOB_TYPES)
+        self.assertEqual((data["pulls"], data["empty_pulls"]), (1, 1))
+
+    def test_finished_build_goes_to_history_with_counts(self):
+        self.build()
+        data = self.read()
+        self.assertEqual(data["state"], "idle")
+        self.assertIsNone(data["job"])
+        entry = data["history"][0]
+        self.assertEqual((entry["type"], entry["status"], entry["project"]), ("cpp_build", "done", "35DIAS"))
+        self.assertEqual(entry["package"], "35DIAS-ISAN-0000")
+        self.assertEqual(entry["counts"]["subpackages"], 4)
+
+    def test_failed_job_records_error_and_history_survives_restart(self):
+        job = {"id": "j9", "type": "cpp_build", "params": {
+            "server_folder": "35DIAS", "package_name": "X-1",
+            "sources": [{"rel_path": "nope.wav", "subpackage": "soundPackage"}]}}
+        self.worker(FakeArgon(job), FakeCenpackager()).run_once()
+        self.worker(FakeArgon(), FakeCenpackager()).run_once()  # un worker nuevo conserva el historial
+        entry = self.read()["history"][0]
+        self.assertEqual(entry["status"], "failed")
+        self.assertIn("Source not found", entry["error"])
+
+    def test_progress_updates_current_job(self):
+        worker = self.worker(FakeArgon(), FakeCenpackager())
+        worker.board.job_started({"id": "j5", "type": "fixity", "params": {"server_folder": "35DIAS"}})
+        worker.board._last_write = 0
+        cpp_worker.Heartbeat(worker.argon, "j5", worker.board).set(40, "hash")
+        job = self.read()["job"]
+        self.assertEqual((job["progress"], job["message"], job["type"]), (40, "hash", "fixity"))
+
+    def test_app_error_is_shown(self):
+        worker = self.worker(FakeArgon(), FakeCenpackager())
+        worker.board.pulled(None, error="ArGON 401: Invalid worker key")
+        data = self.read()
+        self.assertEqual(data["state"], "app_error")
+        self.assertIn("401", data["app_error"])
+
+    def test_unwritable_status_never_breaks_the_worker(self):
+        self.settings.status_file = os.path.join(self.root, "no-such-dir", "cpp-worker.json")
+        argon, _runner = self.build()
+        self.assertEqual(argon.finished()[0]["status"], "done")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # ArGON Local · Plan de migración de Base44 a Rocky, con la ingesta integrada
 
-*Borrador v0.1 · 2026-12-21*
+*Borrador v0.2 · 2026-12-21 · añade el portal de clientes (§7) y las decisiones de la fase 0*
 
 ## 1. Decisión
 
@@ -56,7 +56,8 @@ mantiene** como herramienta opcional para másters grandes (ver §5).
   de consultar por HTTP con la clave del worker. Desaparecen `workerPull`, `workerProgress`,
   `workerFinish`, `workerShotUpdates`, `ingestProjects`, `ingestManifest` e `ingestReport` como
   puertas de entrada desde fuera; su lógica pasa a ser código interno.
-- **Ninguna salida a Internet** necesaria para funcionar.
+- **Ninguna salida a Internet** necesaria para funcionar. La única salida prevista es opcional y
+  solo hacia fuera: la publicación al portal de clientes (§7).
 
 ## 4. Cómo se migra el código sin reescribirlo
 
@@ -98,7 +99,39 @@ Lo que gana la ingesta al estar dentro:
 4. Usuarios: se crean de nuevo en local (las contraseñas de Base44 no se pueden exportar); cada
    persona activa su MFA en el primer login.
 
-## 7. Seguridad y copias
+## 7. Portal de clientes (client.oxido.tv)
+
+Los clientes **nunca entran a ArGON**. Lo que OXIDO quiere que vean se publica en el portal
+**client.oxido.tv** (app CLIENT en Base44), que se queda en la nube: es una página pública con
+su propio login y MFA, y así Rocky no se abre a Internet.
+
+En el portal, cada proyecto tendrá las pestañas **SET**, **DI**, **DELIVERABLES** y **ARCHIVAL**.
+ArGON alimenta **ARCHIVAL**.
+
+**Cómo publica ArGON.** Con el mismo patrón que ya usa el portal para "Data en set"
+(`receiveFromODM`):
+
+| Lado | Pieza |
+|---|---|
+| Portal (CLIENT) | Función `receiveFromArgon`: envío servidor a servidor con cabecera `X-Oxido-Sync-Key` contra un secreto propio (`ARGON_CLIENT_SYNC_KEY`), `action: "publish_archival"`. Busca el proyecto por `oi_project_id`, sanea con una lista blanca y guarda en `Project.archival_data`. **Nunca crea proyectos** |
+| ArGON | Cada proyecto guarda su `oi_project_id`. Botón **Publicar al portal** (solo admins) con vista previa de lo que verá el cliente. Nada se publica solo. Cada publicación queda en **Provenance** (qué se envió, quién y cuándo) |
+| Red | Solo HTTPS **saliente** de Rocky a client.oxido.tv. Nada entra a Rocky desde el portal |
+
+La publicación es una función de ArGON: funciona igual mientras ArGON siga en Base44 y después
+en Rocky (las funciones se conservan, §4). Por eso puede construirse **antes** de la migración.
+
+**Qué se publica.** Por decidir. Candidatos:
+- Estado del paquete de preservación (CPP): construido, validado o archivado, con fecha.
+- Copias verificadas: "2 copias LTO verificadas en 2 sitios distintos", sin nombres de bóvedas
+  ni códigos de barras.
+- Última comprobación de integridad (fixity): fecha y resultado.
+- Lista de entregables archivados, sin rutas.
+
+**Lo que nunca sale de ArGON:** rutas, checksums, contratos y derechos, ubicaciones exactas e
+inventario interno. ARCHIVAL no repite las copias LTO de los rushes, que ya publica "Data en set"
+(pestaña SET): ARCHIVAL es el archivo final de la obra.
+
+## 8. Seguridad y copias
 
 - Acceso solo desde la LAN de OXIDO; desde fuera, **WireGuard** solo para personal de OXIDO.
 - **Copia de la base de datos:** `pg_dump` cada noche en Rocky + copia a la segunda ubicación
@@ -107,7 +140,7 @@ Lo que gana la ingesta al estar dentro:
 - La propia base de datos de ArGON se trata como parte del archivo: entra en el registro de
   Obsolescence y Storage.
 
-## 8. Fases
+## 9. Fases
 
 | Fase | Qué | Resultado |
 |---|---|---|
@@ -117,16 +150,25 @@ Lo que gana la ingesta al estar dentro:
 | **3. Ingesta** | rocky-ingest dentro del sistema; subida desde el navegador; packing list y lecturas desde Rocky | Ingesta integrada |
 | **4. Workers** | Cola en PostgreSQL; CPP, fixity, visión, transcripción, QC apuntando a local | Sin clave del worker ni consultas a la nube |
 | **5. Cambio** | Congelar Base44 (solo lectura), exportación final, importar, verificar, cambiar | ArGON en Rocky en producción |
-| **6. Cierre de Base44** | 30 días en solo lectura como respaldo; exportación final archivada; baja | Nada en la nube |
+| **6. Cierre de ArGON en Base44** | 30 días en solo lectura como respaldo; exportación final archivada; baja | Los datos de ArGON fuera de la nube. El portal de clientes sigue en Base44 (§7) |
 
 Hasta la fase 5, Base44 sigue siendo el sistema de trabajo; no se pierde nada si una fase se
 retrasa.
 
-## 9. Pendiente de decidir
+La **publicación al portal** (§7) no depende de ninguna fase: se puede construir mientras ArGON
+siga en Base44 y pasa a Rocky con el resto de las funciones en la fase 2.
 
-- **¿Usa ArGON alguien de fuera de OXIDO?** (clientes que revisan versiones, proyecciones o
-  reportes CCSL). Si sí: esa parte se publica aparte, sin dar acceso a la red interna.
-- **Datos de Rocky:** versión de Rocky Linux, CPU, RAM, discos y espacio libre, si ya tiene
-  Podman/Docker, y cómo se accede (SSH desde un Mac de la oficina).
-- **Acceso para el desarrollo:** desde la nube no se llega a `192.168.2.2`. Hace falta un Mac
-  de la oficina que comparta una carpeta con la sesión (Remote Control) y, desde ahí, SSH a Rocky.
+## 10. Decisiones
+
+**Resueltas (2026-12-21)**
+- **¿Usa ArGON alguien de fuera de OXIDO?** No. Los clientes ven lo que se publica en el portal
+  client.oxido.tv (§7), sin acceso a ArGON ni a la red interna.
+- **Datos de Rocky (fase 0):** Rocky Linux 9.9, i9‑9900K (16 hilos), 62 GB de RAM,
+  RTX 4000 SFF Ada (20 GB). Sistema 70 GB (44 % tras la limpieza), datos `/mnt/ccsl_data`
+  2,8 TB. Tiene Podman, Python 3.12, Java 17, ffmpeg 7.1; sin git ni unidad LTO.
+- **Acceso para el desarrollo:** sesión local de Claude Code en la Mac mini, cableada a Rocky
+  (192.168.2.2), con SSH por llave como `ia`.
+
+**Pendientes**
+- **Qué se publica en ARCHIVAL** y si el cliente lo ve por defecto o proyecto por proyecto.
+- **Contenido de las pestañas DI y DELIVERABLES** del portal, por si también salen de ArGON.

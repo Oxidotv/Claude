@@ -18,6 +18,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import threading
@@ -26,6 +27,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 
 from .argon import ArgonError
+from .status import StatusBoard
 from .storage import safe_folder_name
 
 log = logging.getLogger("argon_ingest.cpp")
@@ -51,6 +53,7 @@ class CppSettings:
     xsd_dir: str = "/opt/cenpackager/xsd"
     lto_mount_template: str = "/mnt/ltfs/{barcode}"
     poll_seconds: int = 30
+    status_file: str = ""  # JSON para el tablero /status/ de Rocky; vacío = sin tablero
 
     @classmethod
     def from_env(cls):
@@ -62,6 +65,7 @@ class CppSettings:
             xsd_dir=env("ARGON_XSD_DIR", cls.xsd_dir),
             lto_mount_template=env("ARGON_LTO_MOUNT_TEMPLATE", cls.lto_mount_template),
             poll_seconds=int(env("ARGON_CPP_POLL", "30")),
+            status_file=env("ARGON_STATUS_FILE", "/mnt/ccsl_data/status/cpp-worker.json"),
         )
 
 
@@ -220,14 +224,16 @@ def validation_targets(pkg_dir):
 class Heartbeat:
     """Latido periódico a ArGON mientras dura un trabajo largo (hash de TB, copia a cinta)."""
 
-    def __init__(self, argon, job_id):
-        self.argon, self.job_id = argon, job_id
+    def __init__(self, argon, job_id, board=None):
+        self.argon, self.job_id, self.board = argon, job_id, board
         self.progress, self.message = 0, "start"
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
     def set(self, progress, message=""):
         self.progress, self.message = max(0, min(100, int(progress))), message[:200] or self.message
+        if self.board:  # el tablero local se actualiza al momento; ArGON, con el latido
+            self.board.progress(self.job_id, self.progress, self.message)
 
     def _send(self):
         try:
@@ -248,37 +254,56 @@ class Heartbeat:
         self._stop.set()
 
 
+def _exit_on_sigterm(_signum, _frame):
+    raise SystemExit(0)
+
+
 class CppWorker:
     def __init__(self, config, settings, argon, runner=run_command, worker_id=None):
         self.config, self.settings, self.argon, self.runner = config, settings, argon, runner
         self.worker_id = worker_id or f"{socket.gethostname()}-cpp"
+        self.board = None
+        if settings.status_file:
+            self.board = StatusBoard(settings.status_file, self.worker_id, CPP_JOB_TYPES, settings.poll_seconds)
 
     # ---------- bucle ----------
     def run_forever(self):
         log.info("CPP worker %s polling every %ss", self.worker_id, self.settings.poll_seconds)
-        while True:
-            try:
-                if not self.run_once():
+        # systemd para el servicio con SIGTERM: así el tablero muestra "stopped" y no "sin señal"
+        signal.signal(signal.SIGTERM, _exit_on_sigterm)
+        try:
+            while True:
+                try:
+                    if not self.run_once():
+                        time.sleep(self.settings.poll_seconds)
+                except ArgonError as error:
+                    log.error("ArGON unavailable: %s", error)
+                    if self.board:
+                        self.board.pulled(None, error=str(error))
                     time.sleep(self.settings.poll_seconds)
-            except ArgonError as error:
-                log.error("ArGON unavailable: %s", error)
-                time.sleep(self.settings.poll_seconds)
+        finally:
+            if self.board:
+                self.board.stopped()
 
     def run_once(self):
         payload = self.argon.call("workerPull", {"worker_id": self.worker_id, "types": CPP_JOB_TYPES})
         job = payload.get("job")
+        if self.board:
+            self.board.pulled(job)
         if not job:
             return False
         self.process(job)
         return True
 
     def process(self, job):
+        if self.board:
+            self.board.job_started(job)
         handler = getattr(self, job.get("type", ""), None)
         if job.get("type") not in CPP_JOB_TYPES or handler is None:
             self._finish(job, "failed", error=f"Unsupported job type {job.get('type')}")
             return
         try:
-            with Heartbeat(self.argon, job["id"]) as beat:
+            with Heartbeat(self.argon, job["id"], self.board) as beat:
                 result = handler(job, job.get("params") or {}, beat)
             self._finish(job, "done", result=result, message="done")
         except (JobError, OSError, ET.ParseError, subprocess.SubprocessError) as error:
@@ -286,6 +311,8 @@ class CppWorker:
             self._finish(job, "failed", error=str(error)[:1000])
 
     def _finish(self, job, status, result=None, error="", message=""):
+        if self.board:  # antes de avisar a ArGON: si ArGON falla, el tablero ya muestra el resultado
+            self.board.job_finished(job, status, result=result, error=error)
         body = {"job_id": job["id"], "status": status}
         if result is not None:
             body["result"] = result
