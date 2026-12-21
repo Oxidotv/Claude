@@ -1,0 +1,17 @@
+[Unit]
+Description=ArGON CPP worker (build, validate, LTO, fixity)
+After=network-online.target remote-fs.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=argon
+Group=argon
+EnvironmentFile=/etc/argon-ingest.env
+WorkingDirectory=/opt/argon-ingest
+ExecStart=/usr/bin/python3 -m argon_ingest cpp-worker
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

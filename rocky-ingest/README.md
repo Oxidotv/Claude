@@ -89,3 +89,24 @@ Prueba de extremo a extremo hecha con tusd v2.6.0:
 - `migrate_cloud_files`: migrar los SRT y PDF de cue sheets que hoy están en Base44
   (fase 4).
 - App de Mac (fase 2): `../argon-ingest-mac/`.
+
+## Worker CPP (módulo CPP Package de ArGON)
+
+`python3 -m argon_ingest cpp-worker` (servicio `deploy/argon-cpp-worker.service`) ejecuta los
+trabajos que ArGON encola desde **CPP Package** y **Fixity**, con el mismo contrato que el worker
+de media: `workerPull` → `workerProgress` (latido cada 4 min) → `workerFinish`.
+
+| Trabajo | Qué hace en Rocky | Resultado para ArGON |
+|---|---|---|
+| `cpp_build` | Comprueba que todas las fuentes existen; aparta la versión anterior en `99-CPP/.previous/`; `cenpackager -c`; añade los subpaquetes (DCP/IMF por su PKL, secuencias de imagen por carpeta, sonido/subtítulos/audiovisual archivo a archivo, extras juntos en un solo `extraPackage`); guarda los datos de la obra en `99-CPP/<paquete>.argon-work.json` | `cpp_key`, subpaquetes (tipo, uuid, archivos, bytes), tamaño total |
+| `cpp_validate` | XSD con `xmllint` (si está instalado) + CaPPuSChIno sobre cada XML con reglas (packing lists, descMD, techMD por tipo). Guarda cada SVRL en `99-CPP/<paquete>.reports/<fecha>/` (fuera del paquete, para no alterar sus hashes) | válido sí/no, aserciones fallidas, avisos, ruta del informe, fallos por archivo |
+| `lto_write` | Por cada copia (A, B…): la cinta tiene que estar montada en LTFS en `ARGON_LTO_MOUNT_TEMPLATE`; copia el paquete y **relee cada archivo comparando el SHA-256** con los packing lists | por copia: escrita, verificada o el error. ArGON marca el paquete como *archivado* con dos copias verificadas |
+| `fixity` | Recalcula los SHA-256 de la copia de Rocky o de una cinta montada y los compara con los packing lists METS | archivos comprobados, distintos y ausentes |
+
+Pruebas: `tests/test_cpp_worker.py` (con cenpackager y CaPPuSChIno simulados).
+
+**A verificar en el Rocky real** (no se pudo ejecutar el software de terceros en este entorno):
+- que `cenpackager -a <carpeta> -t imagePackage` acepta una carpeta con la secuencia de imagen, y
+  `-a <carpeta> -t extraPackage` una carpeta de extras;
+- que la imagen de CaPPuSChIno recibe la ruta del XML relativa a `/mnt` (`-t <tipo> <ruta>`).
+Ambos comandos se ajustan en `/etc/argon-ingest.env` sin tocar el código.

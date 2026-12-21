@@ -5,6 +5,7 @@
   python3 -m argon_ingest init <project_id>     crea la estructura de carpetas del proyecto
   python3 -m argon_ingest rescan <project_id>   registra archivos copiados a mano
   python3 -m argon_ingest verify <project_id>   fixity: recalcula los SHA-256 del proyecto
+  python3 -m argon_ingest cpp-worker [--once]   ejecuta los trabajos CPP (build, validate, LTO, fixity)
   python3 -m argon_ingest adopt <project_id> <slot> <archivo>... [--link] [--lang es-MX]
         registra archivos que YA están en Rocky sin volver a enviarlos. Los mueve a su casilla;
         con --link deja el original donde está (enlace duro, sin ocupar espacio extra).
@@ -47,6 +48,14 @@ def main(argv=None):
     config = Config.from_env()
     ingest = Ingest(config, ArgonClient(config.argon_functions_url, config.worker_key, config.request_timeout))
     command = argv[0]
+    if command == "cpp-worker":
+        from .cpp_worker import CppSettings, CppWorker
+        worker = CppWorker(config, CppSettings.from_env(), ingest.argon)
+        if "--once" in argv:
+            worker.run_once()
+        else:
+            worker.run_forever()
+        return 0
     if command == "serve":
         threading.Thread(target=inbox_loop, args=(ingest, config), daemon=True).start()
         serve(ingest, config)

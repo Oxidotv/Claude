@@ -243,8 +243,8 @@ inventario de producción previo a la preservación) y siempre **exportable** al
 
 - [ ] Comprar EN 17650, CEN/TR 17862 y EN 15744 (D7).
 - [ ] Tabla de mapeo ArGON → EBUCore descMD (obra/variante) y techMD.
-- [ ] Entidades `CppPackage` y `CppEvent`, y campos ISAN/EIDR en `Work`.
-- [ ] Tipos de trabajo `cpp_build`, `cpp_validate`, `lto_write` y `fixity` en ArGON y en Rocky.
+- [x] Entidades `CppPackage` y `CppEvent`, y campos ISAN/EIDR en `Work` (2026-12-21).
+- [x] Tipos de trabajo `cpp_build`, `cpp_validate`, `lto_write` y `fixity` en ArGON (funciones `cppPackage`, `cppJob`, `workerPull`/`workerFinish`) y en Rocky (`rocky-ingest/argon_ingest/cpp_worker.py`); pantallas **CPP Package** y **Fixity** (2026-12-21). Pendiente: probar con cenpackager y CaPPuSChIno reales en Rocky.
 - [ ] Instalar en Rocky mediainfo, cenpackager, CaPPuSChIno (Podman) y LTFS, y conectar la
       unidad LTO‑9 por SAS.
 - [ ] Dimensionar el QNAP y montarlo en Rocky (NFS a 10 GbE).
