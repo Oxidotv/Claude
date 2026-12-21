@@ -165,7 +165,18 @@ siga en Base44 y pasa a Rocky con el resto de las funciones en la fase 2.
   client.oxido.tv (§7), sin acceso a ArGON ni a la red interna.
 - **Datos de Rocky (fase 0):** Rocky Linux 9.9, i9‑9900K (16 hilos), 62 GB de RAM,
   RTX 4000 SFF Ada (20 GB). Sistema 70 GB (44 % tras la limpieza), datos `/mnt/ccsl_data`
-  2,8 TB. Tiene Podman, Python 3.12, Java 17, ffmpeg 7.1; sin git ni unidad LTO.
+  2,8 TB. Tiene Podman, Python 3.12, Java 17, ffmpeg 7.1, git; sin unidad LTO.
+- **Discos de Rocky:** sistema (SSD ADATA, 70 GB) y `/home` (130 GB) solo para programas y
+  código; **base de datos** en `/mnt/argon_ssd` (SSD Kingston 240 GB, XFS, antes un Windows
+  viejo, borrado el 2026-12-21); **archivos de proyectos, CPP y copias** en `/mnt/ccsl_data`
+  (HDD 2,8 TB). Nada que crezca con el uso va al disco del sistema.
+- **Fase 1 iniciada (2026-12-21):** PostgreSQL 17 en Podman sin root (`argon-db`, servicio de
+  usuario de `ia` con linger, solo `127.0.0.1:5432`, datos en `/mnt/argon_ssd/pg`). Código de
+  ArGON clonado en `~/src/argon` con una llave de solo lectura (deploy key).
+- **Corrección a §2/§4:** la app actual ya no es una SPA: es **TanStack Start** (React 19 con
+  render en servidor, lógica en `src/lib/*.js`) más 34 funciones Deno en `base44/functions`.
+  Repo propio: `Oxidotv/argon`. En Rocky corre con Node; la capa de compatibilidad cubre las
+  operaciones de entidades, el login y las subidas que usa el código.
 - **Acceso para el desarrollo:** sesión local de Claude Code en la Mac mini, cableada a Rocky
   (192.168.2.2), con SSH por llave como `ia`.
 
