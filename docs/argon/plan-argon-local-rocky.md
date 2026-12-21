@@ -4,8 +4,9 @@
 
 ## 1. Decisión
 
-ArGON deja Base44 y pasa a ser una **app web instalada en Rocky**. Se usa desde el navegador
-de cualquier Mac de la red de OXIDO y, desde fuera, solo por VPN. La **ingesta** deja de ser un
+ArGON deja Base44 y pasa a ser una **app instalada en Rocky**. Se usa desde la **app ArGON para
+Mac** (o, si hace falta, desde el navegador) en cualquier Mac de la red de OXIDO y, desde fuera,
+solo por VPN. La **ingesta** deja de ser un
 servicio aparte que habla con la nube: forma parte del mismo sistema y escribe directamente en
 la misma base de datos.
 
@@ -19,9 +20,15 @@ Motivos:
 - **Se aprovecha lo que existe:** las pantallas (React) y las funciones (TypeScript para Deno)
   se mantienen; se sustituye solo la capa que hoy da Base44.
 
-No se hace una app nativa de macOS para ArGON: haría falta el mismo servidor en Rocky, habría
-que reescribir todo en Swift e instalar y firmar la app en cada Mac. **ArGON Ingest para Mac se
-mantiene** como herramienta opcional para másters grandes (ver §5).
+**App ArGON para Mac (decidido el 2026-12-21, a petición del usuario).** Una app nativa de
+macOS (Swift, WKWebView) que muestra las mismas pantallas que sirve Rocky: ícono en el Dock,
+ventana propia, sin navegador. No se reescribe la interfaz en Swift: cada mejora en Rocky llega
+sola a todas las Macs. La app solo abre la dirección de Rocky (no navega a otros sitios), guarda
+la sesión en su propio almacén y puede sumar lo que un navegador no da bien: menú y atajos de
+macOS, notificaciones de trabajos terminados y arrastrar archivos para la ingesta. Se firma y
+notariza con la cuenta de desarrollador de OXIDO. Se construye cuando Rocky ya sirva la app
+(fase 1). **ArGON Ingest para Mac se mantiene** para másters grandes (ver §5) y podría fundirse
+con esta app más adelante.
 
 ## 2. Qué hay hoy en Base44 (medido el 2026-12-21)
 

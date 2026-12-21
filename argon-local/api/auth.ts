@@ -1,10 +1,13 @@
-// Tokens de sesión (JWT HS256) y reglas de acceso de los .jsonc de Base44.
+// Tokens firmados (JWT HS256) y reglas de acceso de los .jsonc de Base44.
+// Cada token lleva un propósito: "access" (sesión), "mfa" (segundo paso del login),
+// "mfa-manage" (cambiar los métodos de MFA). Uno no sirve por otro.
 
 export type User = { id: string; email: string; full_name?: string; role: "admin" | "user" };
 export type Caller = { kind: "anonymous" } | { kind: "user"; user: User } | { kind: "service" };
+export type Claims = { sub: string; pur: string; exp: number; iat: number; jti: string; [k: string]: unknown };
 
 const enc = new TextEncoder();
-const b64url = (bytes: Uint8Array) =>
+export const b64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const fromB64url = (s: string) =>
   Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -21,15 +24,22 @@ async function hmac(secret: string, data: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(data)));
 }
 
-export async function signToken(secret: string, user: User, ttlSeconds = 12 * 3600): Promise<string> {
+export async function signToken(
+  secret: string,
+  user: { id: string },
+  ttlSeconds = 12 * 3600,
+  purpose = "access",
+  extra: Record<string, unknown> = {},
+): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
+  const jti = b64url(crypto.getRandomValues(new Uint8Array(12)));
   const head = b64url(enc.encode(JSON.stringify({ alg: "HS256", typ: "JWT" })));
-  const body = b64url(enc.encode(JSON.stringify({ sub: user.id, iat: now, exp: now + ttlSeconds })));
+  const body = b64url(enc.encode(JSON.stringify({ ...extra, sub: user.id, pur: purpose, iat: now, exp: now + ttlSeconds, jti })));
   return `${head}.${body}.${b64url(await hmac(secret, `${head}.${body}`))}`;
 }
 
-// Devuelve el id de usuario si la firma y la caducidad son válidas.
-export async function verifyToken(secret: string, token: string): Promise<string | null> {
+// Devuelve las claims si la firma, la caducidad y el propósito son válidos.
+export async function readToken(secret: string, token: string, purposes: string[]): Promise<Claims | null> {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   const [head, body, sig] = parts;
@@ -41,10 +51,15 @@ export async function verifyToken(secret: string, token: string): Promise<string
     const claims = JSON.parse(new TextDecoder().decode(fromB64url(body)));
     if (typeof claims.sub !== "string" || typeof claims.exp !== "number") return null;
     if (claims.exp < Math.floor(Date.now() / 1000)) return null;
-    return claims.sub;
+    if (!purposes.includes(claims.pur)) return null;
+    return claims as Claims;
   } catch {
     return null;
   }
+}
+
+export async function verifyToken(secret: string, token: string): Promise<string | null> {
+  return (await readToken(secret, token, ["access"]))?.sub ?? null;
 }
 
 export const bearer = (value: string | null) => {

@@ -11,6 +11,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { compileSort, compileWhere, parseQueryParam, project, QueryError } from "./query.ts";
 import { bearer, Caller, ruleAllows, sameSecret, User, verifyToken } from "./auth.ts";
+import { createAuthRoutes } from "./auth_routes.ts";
 
 type Entity = { name: string; table: string; rls: Record<string, unknown> };
 type Ctx = { req: Request; url: URL; caller: Caller };
@@ -52,8 +53,15 @@ export function createApp(opts: {
         disabled boolean NOT NULL DEFAULT false,
         created_date timestamptz NOT NULL DEFAULT now(),
         updated_date timestamptz NOT NULL DEFAULT now()
-      )`);
+      );
+      ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_pending text;
+      ALTER TABLE app_user ADD COLUMN IF NOT EXISTS totp_last_step bigint;
+      ALTER TABLE app_user ADD COLUMN IF NOT EXISTS reset_token_hash text;
+      ALTER TABLE app_user ADD COLUMN IF NOT EXISTS reset_expires timestamptz;
+      ALTER TABLE app_user ADD COLUMN IF NOT EXISTS last_login timestamptz;
+      CREATE UNIQUE INDEX IF NOT EXISTS app_user_email_lower ON app_user (lower(email));`);
   }
+  const auth = createAuthRoutes({ sql, secret: tokenSecret });
 
   async function loadEntities() {
     const rows = await sql`SELECT entity, table_name, schema FROM _entity_schema`;
@@ -306,7 +314,11 @@ export function createApp(opts: {
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
       // /api/apps/{appId}/entities/{Entity}/...
       if (parts[0] !== "api" || parts[1] !== "apps") throw new HttpError(404, "Ruta no encontrada");
+      if (req.method === "GET" && parts.join("/") === `api/apps/public/login-info/by-id/${appId}`) {
+        return Response.json(auth.loginInfo());
+      }
       if (parts[2] !== appId) throw new HttpError(404, "App desconocida");
+      if (parts[3] === "auth") return await auth.handle(req, parts.slice(4));
       const caller = await identify(req);
       const ctx = { req, url, caller };
       if (parts[3] === "entities" && parts[4]) return await entityRoutes(ctx, parts[4], parts.slice(5));
