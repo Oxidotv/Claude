@@ -27,6 +27,11 @@ export class HttpError extends Error {
 }
 
 export const MAX_LIMIT = 10000;
+// Funciones que llaman los workers de Rocky con X-Worker-Key (nunca con sesión de usuario).
+export const WORKER_FUNCTIONS = new Set([
+  "workerPull", "workerProgress", "workerFinish", "workerShotUpdates",
+  "ingestProjects", "ingestReport", "ingestManifest",
+]);
 const USER_PUBLIC = "id, email, full_name, role, created_date, updated_date";
 
 export function newId(): string {
@@ -320,6 +325,18 @@ export function createApp(opts: {
         return Response.json({ ok: true, entities: entities.size, read_only: readOnly });
       }
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+      // Workers de Rocky (miniaturas, CPP, Ingest): llaman /functions/<nombre> con su clave,
+      // como antes en Base44. Solo estas funciones; la clave la comprueba la propia función.
+      if (parts[0] === "functions" && parts.length === 2 && WORKER_FUNCTIONS.has(parts[1]) && functionsUrl) {
+        if (req.method !== "POST") throw new HttpError(405, "Método no permitido");
+        const key = req.headers.get("X-Worker-Key") ?? "";
+        if (!key) throw new HttpError(401, "Falta la clave del worker");
+        const headers = new Headers({ "X-Argon-Internal": serviceToken, "X-Worker-Key": key });
+        const type = req.headers.get("content-type");
+        if (type) headers.set("content-type", type);
+        const res = await fetch(`${functionsUrl}/run/${parts[1]}`, { method: "POST", headers, body: await req.arrayBuffer() });
+        return new Response(res.body, { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
+      }
       // /api/apps/{appId}/entities/{Entity}/...
       if (parts[0] !== "api" || parts[1] !== "apps") throw new HttpError(404, "Ruta no encontrada");
       if (req.method === "GET" && parts.join("/") === `api/apps/public/login-info/by-id/${appId}`) {

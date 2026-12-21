@@ -1,0 +1,8 @@
+# ArGON: copia de la base de datos y archivos privados (ver argon-backup.sh)
+[Unit]
+Description=ArGON backup (base de datos y archivos)
+After=argon-db.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/argon-local/deploy/argon-backup.sh

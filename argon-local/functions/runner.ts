@@ -30,9 +30,12 @@ export function createRunner(opts: {
   functions: Record<string, Handler>;
   // Funciones que Rocky no corre (las llaman los workers contra Base44, o no aplican aquí).
   blocked?: Set<string>;
+  // Funciones de los workers: además de la sesión, reciben X-Worker-Key.
+  workerFunctions?: Set<string>;
 }) {
   const { appId, serviceToken, apiUrl, functions } = opts;
   const blocked = opts.blocked ?? new Set<string>();
+  const workerFunctions = opts.workerFunctions ?? new Set<string>();
   const names = new Set(Object.keys(functions).filter((n) => typeof functions[n] === "function"));
   const available = () => names;
 
@@ -51,7 +54,9 @@ export function createRunner(opts: {
 
     // Petición nueva: solo pasan cuerpo, tipo y la sesión del usuario.
     const headers = new Headers();
-    for (const h of ["content-type", "authorization"]) {
+    // La clave del worker solo llega a las funciones de los workers (ingestManifest también la usa la app con sesión).
+    const passed = workerFunctions.has(name) ? ["content-type", "authorization", "x-worker-key"] : ["content-type", "authorization"];
+    for (const h of passed) {
       const v = req.headers.get(h);
       if (v) headers.set(h, v);
     }
@@ -84,8 +89,9 @@ if (import.meta.main) {
     serviceToken: env("ARGON_SERVICE_TOKEN"),
     apiUrl: env("ARGON_API_INTERNAL", "http://127.0.0.1:8800"),
     functions: registry,
-    // Las llaman Rocky y los workers contra Base44; en esta fase no se duplican aquí.
-    blocked: new Set(["exportEntities", "workerPull", "workerProgress", "workerFinish", "workerShotUpdates", "ingestProjects", "ingestReport"]),
+    // exportEntities solo servía para copiar datos desde Base44.
+    blocked: new Set(["exportEntities"]),
+    workerFunctions: new Set(["workerPull", "workerProgress", "workerFinish", "workerShotUpdates", "ingestProjects", "ingestReport", "ingestManifest"]),
   });
   console.log(`funciones: ${runner.available().size}`);
   Deno.serve({ hostname: "127.0.0.1", port: Number(env("ARGON_RUNNER_PORT", "8801")) }, runner.handle);

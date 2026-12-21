@@ -303,9 +303,26 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--from", dest="folder", type=Path, help="recargar una exportación guardada")
     ap.add_argument("--export-only", action="store_true")
+    ap.add_argument("--final", action="store_true",
+                    help="última importación (fase 5): si todo coincide, marca que Rocky es el principal")
+    ap.add_argument("--schemas-only", action="store_true",
+                    help="después del cambio: crear tablas de entidades nuevas y actualizar reglas, sin tocar datos")
     args = ap.parse_args(argv)
 
     env = os.environ.get
+    pg = Postgres(env("ARGON_DB_CONTAINER", "argon-db"), env("ARGON_DB_USER", "argon"),
+                  env("ARGON_DB_NAME", "argon"))
+    schemas = load_schemas(Path(env("ARGON_ENTITIES_DIR", str(Path.home() / "src/argon/base44/entities"))))
+    if args.schemas_only:
+        print("== Actualizando tablas y reglas (sin tocar datos)")
+        pg.run(BOOTSTRAP + "".join(ddl(e) for e in schemas))
+        save_schemas(pg, schemas, set(schemas))
+        print(f"   {len(schemas)} entidades")
+        return 0
+    if not args.export_only and cutover_done(pg):
+        print("ALTO: Rocky ya es el ArGON principal (tabla _cutover). Cargar datos de Base44 "
+              "borraría lo hecho en Rocky. Para entidades nuevas usa --schemas-only.", file=sys.stderr)
+        return 2
     if args.folder:
         folder = args.folder
     else:
@@ -317,21 +334,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     manifest, data = read_export(folder)
-    pg = Postgres(env("ARGON_DB_CONTAINER", "argon-db"), env("ARGON_DB_USER", "argon"),
-                  env("ARGON_DB_NAME", "argon"))
-    schemas = load_schemas(Path(env("ARGON_ENTITIES_DIR", str(Path.home() / "src/argon/base44/entities"))))
 
     print("== Creando tablas")
-    pg.run(BOOTSTRAP + "".join(ddl(e) for e in data))
-    for entity, schema in schemas.items():
-        if entity in data:
-            pg.run(
-                "INSERT INTO _entity_schema (entity, table_name, schema) "
-                "SELECT j->>'entity', j->>'table', j->'schema' FROM (SELECT $$" +
-                canonical({"entity": entity, "table": table_name(entity), "schema": schema}).replace("$$", "$ $") +
-                "$$::jsonb AS j) s ON CONFLICT (entity) DO UPDATE "
-                "SET schema = EXCLUDED.schema, updated_at = now()"
-            )
+    # Todas las entidades del código, también las que hoy no tienen registros en Base44.
+    pg.run(BOOTSTRAP + "".join(ddl(e) for e in sorted(set(data) | set(schemas))))
+    save_schemas(pg, schemas, set(schemas))
     run_id = pg.run(
         "INSERT INTO _import_run (export_folder, source) VALUES "
         f"('{str(folder).replace(chr(39), '')}', '{str(manifest.get('source', '')).replace(chr(39), '')}') RETURNING id"
@@ -352,7 +359,28 @@ def main(argv: list[str] | None = None) -> int:
         ", report = $$" + json.dumps(report).replace("$$", "$ $") + f"$$::jsonb WHERE id = {int(run_id)}"
     )
     print("== " + ("TODO COINCIDE" if all_ok else "HAY DIFERENCIAS (ver _import_run)"))
+    if args.final and all_ok:
+        pg.run("CREATE TABLE IF NOT EXISTS _cutover (at timestamptz NOT NULL DEFAULT now(), "
+               f"import_run int NOT NULL, note text); INSERT INTO _cutover (import_run, note) "
+               f"VALUES ({int(run_id)}, 'Rocky es el ArGON principal; Base44 congelado')")
+        print("== CAMBIO HECHO: desde ahora Rocky es el principal y este importador ya no carga datos")
     return 0 if all_ok else 1
+
+
+def save_schemas(pg: "Postgres", schemas: dict, names: set) -> None:
+    for entity, schema in schemas.items():
+        if entity in names:
+            pg.run(
+                "INSERT INTO _entity_schema (entity, table_name, schema) "
+                "SELECT j->>'entity', j->>'table', j->'schema' FROM (SELECT $$" +
+                canonical({"entity": entity, "table": table_name(entity), "schema": schema}).replace("$$", "$ $") +
+                "$$::jsonb AS j) s ON CONFLICT (entity) DO UPDATE "
+                "SET schema = EXCLUDED.schema, updated_at = now()"
+            )
+
+
+def cutover_done(pg: "Postgres") -> bool:
+    return pg.run("SELECT to_regclass('public._cutover') IS NOT NULL").strip() == "t"
 
 
 if __name__ == "__main__":
