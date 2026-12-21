@@ -8,6 +8,7 @@
 //   ARGON_SERVICE_TOKEN   token de "service role" para funciones y workers de Rocky
 //   ARGON_READ_ONLY       "1" (fase 1): toda escritura responde 403
 //   ARGON_API_PORT        8800 (solo escucha en 127.0.0.1)
+//   ARGON_FUNCTIONS_URL   http://127.0.0.1:8801 (runner de funciones; vacío = 501)
 import postgres from "npm:postgres@3.4.5";
 import { compileSort, compileWhere, parseQueryParam, project, QueryError } from "./query.ts";
 import { bearer, Caller, ruleAllows, sameSecret, User, verifyToken } from "./auth.ts";
@@ -37,8 +38,10 @@ export function createApp(opts: {
   tokenSecret: string;
   serviceToken: string;
   readOnly: boolean;
+  functionsUrl?: string;
 }) {
   const { sql, appId, tokenSecret, serviceToken, readOnly } = opts;
+  const functionsUrl = opts.functionsUrl ?? "";
   let entities = new Map<string, Entity>();
 
   async function migrate() {
@@ -322,6 +325,18 @@ export function createApp(opts: {
       const caller = await identify(req);
       const ctx = { req, url, caller };
       if (parts[3] === "entities" && parts[4]) return await entityRoutes(ctx, parts[4], parts.slice(5));
+      if (parts[3] === "functions" && parts[4] && parts.length === 5 && functionsUrl) {
+        if (req.method !== "POST") throw new HttpError(405, "Método no permitido");
+        if (caller.kind === "anonymous") throw new HttpError(401, "Inicia sesión");
+        if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(parts[4])) throw new HttpError(404, "Función desconocida");
+        // Al runner solo pasa la sesión del usuario, nunca un token de servicio que venga de fuera.
+        const headers = new Headers({ "X-Argon-Internal": serviceToken });
+        const type = req.headers.get("content-type");
+        if (type) headers.set("content-type", type);
+        if (caller.kind === "user") headers.set("authorization", req.headers.get("Authorization") ?? "");
+        const res = await fetch(`${functionsUrl}/run/${parts[4]}`, { method: "POST", headers, body: await req.arrayBuffer() });
+        return new Response(res.body, { status: res.status, headers: { "content-type": res.headers.get("content-type") ?? "application/json" } });
+      }
       throw new HttpError(501, `Aún no disponible en Rocky: /${parts.slice(3).join("/")}`);
     } catch (err) {
       if (err instanceof HttpError || err instanceof QueryError) {
@@ -347,6 +362,7 @@ if (import.meta.main) {
     tokenSecret: env("ARGON_TOKEN_SECRET"),
     serviceToken: env("ARGON_SERVICE_TOKEN"),
     readOnly: env("ARGON_READ_ONLY", "1") !== "0",
+    functionsUrl: env("ARGON_FUNCTIONS_URL"),
   });
   await app.migrate();
   await app.loadEntities();
