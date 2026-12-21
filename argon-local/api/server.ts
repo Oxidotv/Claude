@@ -9,10 +9,13 @@
 //   ARGON_READ_ONLY       "1" (fase 1): toda escritura responde 403
 //   ARGON_API_PORT        8800 (solo escucha en 127.0.0.1)
 //   ARGON_FUNCTIONS_URL   http://127.0.0.1:8801 (runner de funciones; vacío = 501)
+//   ARGON_FILES_DIR       /files (archivos privados; en Rocky /mnt/argon_ssd/files)
+//   ARGON_OLLAMA_URL      http://127.0.0.1:11434 · ARGON_TEXT_MODEL / ARGON_VISION_MODEL
 import postgres from "npm:postgres@3.4.5";
 import { compileSort, compileWhere, parseQueryParam, project, QueryError } from "./query.ts";
 import { bearer, Caller, ruleAllows, sameSecret, User, verifyToken } from "./auth.ts";
 import { createAuthRoutes } from "./auth_routes.ts";
+import { createFiles, FileError } from "./files.ts";
 
 type Entity = { name: string; table: string; rls: Record<string, unknown> };
 type Ctx = { req: Request; url: URL; caller: Caller };
@@ -39,9 +42,11 @@ export function createApp(opts: {
   serviceToken: string;
   readOnly: boolean;
   functionsUrl?: string;
+  files?: ReturnType<typeof createFiles>;
 }) {
   const { sql, appId, tokenSecret, serviceToken, readOnly } = opts;
   const functionsUrl = opts.functionsUrl ?? "";
+  const files = opts.files;
   let entities = new Map<string, Entity>();
 
   async function migrate() {
@@ -321,10 +326,17 @@ export function createApp(opts: {
         return Response.json(auth.loginInfo());
       }
       if (parts[2] !== appId) throw new HttpError(404, "App desconocida");
+      // Enlace firmado: no necesita sesión, la firma y la caducidad bastan.
+      if (files && req.method === "GET" && parts[3] === "files" && parts[4] === "signed") {
+        return await files.serveSigned(url, parts.slice(5));
+      }
       if (parts[3] === "auth") return await auth.handle(req, parts.slice(4));
       const caller = await identify(req);
       const ctx = { req, url, caller };
       if (parts[3] === "entities" && parts[4]) return await entityRoutes(ctx, parts[4], parts.slice(5));
+      if (files && parts[3] === "integration-endpoints" && parts[4] === "Core" && parts[5] && parts.length === 6) {
+        return await files.handle(req, caller, parts[5]);
+      }
       if (parts[3] === "functions" && parts[4] && parts.length === 5 && functionsUrl) {
         if (req.method !== "POST") throw new HttpError(405, "Método no permitido");
         if (caller.kind === "anonymous") throw new HttpError(401, "Inicia sesión");
@@ -339,7 +351,7 @@ export function createApp(opts: {
       }
       throw new HttpError(501, `Aún no disponible en Rocky: /${parts.slice(3).join("/")}`);
     } catch (err) {
-      if (err instanceof HttpError || err instanceof QueryError) {
+      if (err instanceof HttpError || err instanceof QueryError || err instanceof FileError) {
         return Response.json({ message: err.message, detail: err.message }, { status: (err as HttpError).status });
       }
       console.error(err);
@@ -363,6 +375,15 @@ if (import.meta.main) {
     serviceToken: env("ARGON_SERVICE_TOKEN"),
     readOnly: env("ARGON_READ_ONLY", "1") !== "0",
     functionsUrl: env("ARGON_FUNCTIONS_URL"),
+    files: createFiles({
+      dir: env("ARGON_FILES_DIR", "/files"),
+      appId: env("ARGON_APP_ID"),
+      secret: env("ARGON_TOKEN_SECRET"),
+      readOnly: env("ARGON_READ_ONLY", "1") !== "0",
+      ollamaUrl: env("ARGON_OLLAMA_URL", "http://127.0.0.1:11434"),
+      textModel: env("ARGON_TEXT_MODEL", "qwen2.5:14b"),
+      visionModel: env("ARGON_VISION_MODEL", "qwen2.5vl:7b"),
+    }),
   });
   await app.migrate();
   await app.loadEntities();

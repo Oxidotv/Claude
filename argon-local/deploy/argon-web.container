@@ -7,7 +7,7 @@ After=argon-api.service
 ContainerName=argon-web
 Image=docker.io/library/node:22
 Network=host
-Volume=%h/src/argon:/app:Z
+Volume=%h/src/argon:/app:z
 WorkingDir=/app
 Environment=VITE_BASE44_APP_ID=6af495c77205808389eabdd8
 Exec=npx vite preview --host 127.0.0.1 --port 3000 --strictPort

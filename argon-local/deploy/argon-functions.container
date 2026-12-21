@@ -8,9 +8,9 @@ ContainerName=argon-functions
 Image=docker.io/denoland/deno:2.5.6
 Network=host
 EnvironmentFile=%h/.config/argon/api.env
-Volume=%h/argon-local/functions:/app:Z,ro
+Volume=%h/argon-local/functions:/app:z,ro
 Volume=%h/src/argon/base44:/src/base44:z,ro
-Volume=%h/.cache/argon-deno:/deno-dir:Z
+Volume=%h/.cache/argon-deno:/deno-dir:z
 WorkingDir=/app
 Exec=deno run --config /app/deno.json --allow-net=127.0.0.1 --allow-env --allow-read=/app,/src/base44,/deno-dir runner.ts
 
