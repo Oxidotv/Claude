@@ -1,0 +1,20 @@
+# ArGON local: PostgreSQL (fase 1). Solo escucha en 127.0.0.1.
+[Unit]
+Description=ArGON PostgreSQL
+RequiresMountsFor=/mnt/argon_ssd
+
+[Container]
+ContainerName=argon-db
+Image=docker.io/library/postgres:17
+EnvironmentFile=%h/.config/argon/db.env
+Volume=/mnt/argon_ssd/pg:/var/lib/postgresql/data:Z,U
+PublishPort=127.0.0.1:5432:5432
+HealthCmd=pg_isready -U argon -d argon
+HealthInterval=30s
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,22 @@
+# ArGON local: API compatible con Base44 (fase 1, solo lectura). Solo 127.0.0.1:8800.
+[Unit]
+Description=ArGON API (Base44 compatible)
+After=argon-db.service
+Requires=argon-db.service
+
+[Container]
+ContainerName=argon-api
+Image=docker.io/denoland/deno:2.5.6
+Network=host
+EnvironmentFile=%h/.config/argon/api.env
+Volume=%h/argon-local/api:/app:Z,ro
+Volume=%h/.cache/argon-deno:/deno-dir:Z
+WorkingDir=/app
+Exec=deno run --cached-only --allow-net=127.0.0.1 --allow-env --allow-read=/app server.ts
+
+[Service]
+Restart=always
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target
