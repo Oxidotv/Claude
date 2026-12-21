@@ -10,12 +10,15 @@ Las subidas en sí van a tusd (protocolo tus, reanudable). Metadatos que manda l
   project_id, slot, filename, sha256, language?, version_id?, operator
 """
 
+import hashlib
 import hmac
 import json
 import logging
 import os
 import re
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -38,15 +41,16 @@ def _header(event, name):
 APP_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
 
 
-def session_user(config, auth_header, timeout=10):
+def session_user(config, auth_header, timeout=10, api=None):
     """Usuario de ArGON dueño de la sesión (Authorization: Bearer <token de ArGON>), o None.
-    La pregunta va a la API local de Rocky; el token nunca sale de la máquina."""
-    if not config.argon_local_api or not APP_ID.match(config.argon_app_id or ""):
+    Por defecto la pregunta va a la API local de Rocky; el token nunca sale de la máquina."""
+    api = api or config.argon_local_api
+    if not api or not APP_ID.match(config.argon_app_id or ""):
         return None
     if not auth_header.startswith("Bearer ") or len(auth_header) > 4096:
         return None
     request = urllib.request.Request(
-        f"{config.argon_local_api}/api/apps/{config.argon_app_id}/entities/User/me",
+        f"{api}/api/apps/{config.argon_app_id}/entities/User/me",
         headers={"Authorization": auth_header, "Accept": "application/json"},
     )
     try:
@@ -56,6 +60,58 @@ def session_user(config, auth_header, timeout=10):
         return None
     email = str(user.get("email") or "").strip()
     return user if email else None
+
+
+_cloud_sessions = {}
+CLOUD_SESSION_TTL = 300
+
+
+def cloud_user(config, auth_header):
+    """Sesión de ArGON en Base44 (la que usa oqc.base44.app). Se confirma con Base44 y se
+    recuerda 5 minutos, guardando solo una huella del token."""
+    if not config.argon_cloud_api:
+        return None
+    key = hashlib.sha256(auth_header.encode()).hexdigest()
+    cached = _cloud_sessions.get(key)
+    if cached and cached[1] > time.time():
+        return cached[0]
+    user = session_user(config, auth_header, api=config.argon_cloud_api)
+    if user:
+        if len(_cloud_sessions) > 500:
+            _cloud_sessions.clear()
+        _cloud_sessions[key] = (user, time.time() + CLOUD_SESSION_TTL)
+    return user
+
+
+SUBTITLE_EXTS = (".srt", ".xml", ".ttml", ".dfxp", ".vtt")
+SUBTITLE_MAX_BYTES = 20 * 1024 * 1024
+SUBTITLE_ROUTE = re.compile(r"/api/projects/[A-Za-z0-9]{1,64}/subtitles(/file)?(\?.*)?$")
+
+
+def subtitle_files(ingest, project_id):
+    """Subtitle files received in the project's subtitle slots (04-SUBS), for the Subs module."""
+    manifest = ingest.manifest(project_id)
+    files = []
+    for slot in manifest.get("slots", []):
+        if slot.get("group") != "subs":
+            continue
+        for item in slot.get("files") or []:
+            rel_path = item.get("rel_path") or ""
+            if item.get("status") in ("rejected", "missing_on_disk") or not rel_path.lower().endswith(SUBTITLE_EXTS):
+                continue
+            files.append({
+                "rel_path": rel_path,
+                "name": item.get("original_name") or rel_path.rsplit("/", 1)[-1],
+                "language": item.get("language") or "",
+                "size": item.get("size"),
+                "sha256": item.get("sha256"),
+                "slot": slot.get("id"),
+                "slot_label": slot.get("label"),
+                "uploaded_by": item.get("uploaded_by") or "",
+                "received_at": item.get("received_at") or "",
+            })
+    files.sort(key=lambda f: f["received_at"], reverse=True)
+    return files
 
 
 def make_handler(ingest, config):
@@ -96,7 +152,34 @@ def make_handler(ingest, config):
             return json.loads(raw.decode("utf-8") or "{}")
 
         # ---------- GET ----------
+        def _cors_origin(self):
+            """CORS only for the subtitle routes and only for ArGON's own pages in Base44."""
+            origin = (self.headers.get("Origin") or "").rstrip("/")
+            if origin and origin in config.argon_cloud_origins and SUBTITLE_ROUTE.match(self.path):
+                return origin
+            return None
+
+        def end_headers(self):
+            origin = self._cors_origin()
+            if origin:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+            super().end_headers()
+
+        def do_OPTIONS(self):  # noqa: N802
+            if not self._cors_origin():
+                return self._json(404, {"ok": False, "error": "Not found"})
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Methods", "GET")
+            self.send_header("Access-Control-Allow-Headers", "Authorization")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
         def do_GET(self):  # noqa: N802
+            if SUBTITLE_ROUTE.match(self.path):
+                return self._subtitles_get()
             try:
                 if self.path == "/health":
                     return self._json(200, {"ok": True})
@@ -116,6 +199,48 @@ def make_handler(ingest, config):
             except Exception as error:  # noqa: BLE001
                 log.exception("GET %s failed", self.path)
                 return self._json(500, {"ok": False, "error": str(error)})
+
+        def _subtitles_get(self):
+            """Subtitles of 04-SUBS for the Subs module: Rocky's session or the Base44 one."""
+            try:
+                auth = self.headers.get("Authorization", "")
+                if not caller(auth)[0] and not cloud_user(config, auth):
+                    return self._json(401, {"ok": False, "error": "Sign in to ArGON"})
+                url = urllib.parse.urlsplit(self.path)
+                match = re.fullmatch(r"/api/projects/([A-Za-z0-9]{1,64})/subtitles", url.path)
+                if match:
+                    return self._json(200, {"ok": True, "files": subtitle_files(ingest, match.group(1))})
+                match = re.fullmatch(r"/api/projects/([A-Za-z0-9]{1,64})/subtitles/file", url.path)
+                if match:
+                    rel_path = urllib.parse.parse_qs(url.query).get("path", [""])[0]
+                    return self._subtitle(match.group(1), rel_path)
+                return self._json(404, {"ok": False, "error": "Not found"})
+            except IngestError as error:
+                return self._json(error.status, {"ok": False, "error": str(error)})
+            except ArgonError as error:
+                return self._json(502, {"ok": False, "error": str(error)})
+            except Exception as error:  # noqa: BLE001
+                log.exception("GET %s failed", self.path)
+                return self._json(500, {"ok": False, "error": str(error)})
+
+        def _subtitle(self, project_id, rel_path):
+            """Only a subtitle file that is registered in the project's packing list, and only text."""
+            if rel_path not in {f["rel_path"] for f in subtitle_files(ingest, project_id)}:
+                return self._json(404, {"ok": False, "error": "Not a subtitle file of this project"})
+            path = ingest.store(project_id).abs(rel_path)
+            if not os.path.isfile(path):
+                return self._json(404, {"ok": False, "error": "The file is no longer on Rocky"})
+            size = os.path.getsize(path)
+            if size > SUBTITLE_MAX_BYTES:
+                return self._json(413, {"ok": False, "error": "Subtitle file too large"})
+            with open(path, "rb") as handle:
+                data = handle.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
 
         # ---------- POST: hooks de tusd ----------
         def do_POST(self):  # noqa: N802

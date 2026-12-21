@@ -28,6 +28,10 @@ class Config:
     # o desde la app de Mac. Vacío = solo se acepta el token de ingesta.
     argon_local_api: str = ""
     argon_app_id: str = ""
+    # ArGON en Base44 (nube): sus sesiones solo pueden LEER subtítulos de 04-SUBS, y solo
+    # desde estas páginas (el navegador del operador en la red de la oficina).
+    argon_cloud_api: str = "https://base44.app"
+    argon_cloud_origins: tuple = ("https://oqc.base44.app",)
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -44,4 +48,6 @@ class Config:
             request_timeout=int(env("ARGON_REQUEST_TIMEOUT", "60")),
             argon_local_api=env("ARGON_LOCAL_API", "").rstrip("/"),
             argon_app_id=env("ARGON_APP_ID", ""),
+            argon_cloud_api=env("ARGON_CLOUD_API", "https://base44.app").rstrip("/"),
+            argon_cloud_origins=tuple(o.strip().rstrip("/") for o in env("ARGON_CLOUD_ORIGINS", "https://oqc.base44.app").split(",") if o.strip()),
         )

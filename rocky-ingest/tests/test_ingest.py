@@ -18,7 +18,7 @@ SLOTS = [
     {"id": "picture_proxy", "folder": "01-PICTURE/PROXY", "multiple": False},
     {"id": "sound_dialogue", "folder": "03-SOUND/DIALOGUE", "multiple": False},
     {"id": "sound_printmaster", "folder": "03-SOUND/PRINTMASTER", "multiple": True},
-    {"id": "subs", "folder": "04-SUBS", "multiple": True, "per_language": True},
+    {"id": "subs", "group": "subs", "folder": "04-SUBS", "multiple": True, "per_language": True},
     {"id": "docs_edl", "folder": "05-DOCS/EDL", "multiple": True},
     {"id": "sound_stems", "folder": "03-SOUND/STEMS", "multiple": True},
 ]
@@ -370,3 +370,67 @@ class ApiTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SubtitleApiTests(ApiTests):
+    def test_subtitle_files_only_registered_subs(self):
+        subs = next(slot for slot in SLOTS if slot.get("group") == "subs")
+        folder = os.path.join(self.root, "35DIAS", subs["folder"], "en")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "a.xml"), "wb") as handle:
+            handle.write(b"<tt/>")
+        with open(os.path.join(self.root, "35DIAS", "secret.txt"), "wb") as handle:
+            handle.write(b"no")
+        rel = f"{subs['folder']}/en/a.xml"
+        registered = {"rel_path": rel, "status": "received", "language": "en", "received_at": "2026-12-21"}
+        self.argon.manifest = lambda project_id: {"slots": [dict(slot, files=[registered] if slot is subs else []) for slot in SLOTS]}
+
+        status, body = self.request("GET", "/api/projects/p1/subtitles")
+        self.assertEqual(status, 200)
+        self.assertEqual([f["rel_path"] for f in body["files"]], [rel])
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.port)
+        conn.request("GET", "/api/projects/p1/subtitles/file?path=" + rel, headers={"Authorization": "Bearer secret"})
+        response = conn.getresponse()
+        self.assertEqual((response.status, response.read()), (200, b"<tt/>"))
+        for other in ("secret.txt", "../35DIAS/secret.txt", f"{subs['folder']}/en/../../secret.txt"):
+            self.assertEqual(self.request("GET", "/api/projects/p1/subtitles/file?path=" + other)[0], 404)
+        self.assertEqual(self.request("GET", "/api/projects/p1/subtitles", token="")[0], 401)
+
+    def test_cloud_session_reads_subtitles_only(self):
+        from http.server import BaseHTTPRequestHandler
+
+        class FakeCloud(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                ok = self.path == "/api/apps/app1/entities/User/me" and self.headers.get("Authorization") == "Bearer cloud-ok"
+                body = json.dumps({"email": "ana@oxido.tv"} if ok else {"error": "no"}).encode()
+                self.send_response(200 if ok else 403)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        cloud = ThreadingHTTPServer(("127.0.0.1", 0), FakeCloud)
+        threading.Thread(target=cloud.serve_forever, daemon=True).start()
+        self.addCleanup(cloud.shutdown)
+        self.config.argon_cloud_api = f"http://127.0.0.1:{cloud.server_address[1]}"
+        self.config.argon_app_id = "app1"
+        self.assertEqual(self.request("GET", "/api/projects/p1/subtitles", token="cloud-ok")[0], 200)
+        self.assertEqual(self.request("GET", "/api/projects/p1/subtitles", token="cloud-bad")[0], 401)
+        # A Base44 session opens nothing else on Rocky.
+        self.assertEqual(self.request("GET", "/api/projects/p1/manifest", token="cloud-ok")[0], 401)
+        self.assertEqual(self.request("GET", "/api/projects", token="cloud-ok")[0], 401)
+
+        def preflight(origin, path="/api/projects/p1/subtitles"):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port)
+            conn.request("OPTIONS", path, headers={"Origin": origin, "Access-Control-Request-Method": "GET"})
+            response = conn.getresponse()
+            response.read()
+            return response.status, response.getheader("Access-Control-Allow-Origin"), \
+                response.getheader("Access-Control-Allow-Private-Network")
+
+        self.assertEqual(preflight("https://oqc.base44.app"), (204, "https://oqc.base44.app", "true"))
+        self.assertEqual(preflight("https://evil.example")[1], None)
+        self.assertEqual(preflight("https://oqc.base44.app", "/api/projects/p1/manifest")[1], None)
