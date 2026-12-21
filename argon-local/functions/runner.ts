@@ -85,7 +85,7 @@ if (import.meta.main) {
     apiUrl: env("ARGON_API_INTERNAL", "http://127.0.0.1:8800"),
     functions: registry,
     // Las llaman Rocky y los workers contra Base44; en esta fase no se duplican aquí.
-    blocked: new Set(["exportEntities", "workerPull", "workerProgress", "workerFinish", "workerShotUpdates", "ingestManifest", "ingestProjects", "ingestReport"]),
+    blocked: new Set(["exportEntities", "workerPull", "workerProgress", "workerFinish", "workerShotUpdates", "ingestProjects", "ingestReport"]),
   });
   console.log(`funciones: ${runner.available().size}`);
   Deno.serve({ hostname: "127.0.0.1", port: Number(env("ARGON_RUNNER_PORT", "8801")) }, runner.handle);

@@ -15,6 +15,8 @@ import json
 import logging
 import os
 import re
+import urllib.error
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .argon import ArgonError
@@ -31,6 +33,29 @@ def _header(event, name):
         if key.lower() == name.lower():
             return value[0] if isinstance(value, list) and value else (value or "")
     return ""
+
+
+APP_ID = re.compile(r"^[A-Za-z0-9]{1,64}$")
+
+
+def session_user(config, auth_header, timeout=10):
+    """Usuario de ArGON dueño de la sesión (Authorization: Bearer <token de ArGON>), o None.
+    La pregunta va a la API local de Rocky; el token nunca sale de la máquina."""
+    if not config.argon_local_api or not APP_ID.match(config.argon_app_id or ""):
+        return None
+    if not auth_header.startswith("Bearer ") or len(auth_header) > 4096:
+        return None
+    request = urllib.request.Request(
+        f"{config.argon_local_api}/api/apps/{config.argon_app_id}/entities/User/me",
+        headers={"Authorization": auth_header, "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            user = json.loads(response.read().decode("utf-8") or "{}")
+    except (urllib.error.URLError, ValueError, OSError):
+        return None
+    email = str(user.get("email") or "").strip()
+    return user if email else None
 
 
 def make_handler(ingest, config):
@@ -133,8 +158,16 @@ def make_handler(ingest, config):
             return {"RejectUpload": True, "HTTPResponse": {"StatusCode": status, "Body": json.dumps({"ok": False, "error": message})}}
 
         def _pre_create(self, event, meta):
-            if not authorized(_header(event, "Authorization")):
-                return self._reject(401, "Invalid ingest token")
+            auth = _header(event, "Authorization")
+            change = {}
+            if not authorized(auth):
+                # Sin el token de ingesta: tiene que ser una sesión de ArGON válida. Quien sube
+                # queda como "enviado por", sin importar lo que diga el navegador.
+                user = session_user(config, auth)
+                if not user:
+                    return self._reject(401, "Sign in to ArGON to upload")
+                meta = {**meta, "operator": user["email"]}
+                change = {"ChangeFileInfo": {"MetaData": meta}}
             for field in ("project_id", "slot", "filename", "sha256", "operator"):
                 if not (meta.get(field) or "").strip():
                     return self._reject(400, f"Missing metadata: {field}")
@@ -148,7 +181,7 @@ def make_handler(ingest, config):
                 return self._reject(error.status, str(error))
             except (ArgonError, StorageError) as error:
                 return self._reject(502, str(error))
-            return {}
+            return change
 
         def _post_finish(self, upload, meta):
             path = (upload.get("Storage") or {}).get("Path", "")

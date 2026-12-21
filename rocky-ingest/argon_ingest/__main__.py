@@ -27,8 +27,18 @@ log = logging.getLogger("argon_ingest")
 
 
 def inbox_loop(ingest, config, once=False):
+    prepared = set()
     while True:
         for project_id in list(ingest.projects(refresh=True)):
+            # Proyecto nuevo en ArGON (con carpeta): se crea solo su estructura de carpetas.
+            if project_id not in prepared:
+                try:
+                    created = ingest.init(project_id)
+                    if created:
+                        log.info("folders %s: created %s", project_id, ", ".join(created))
+                    prepared.add(project_id)
+                except Exception:  # noqa: BLE001 - se reintenta en la siguiente vuelta
+                    log.exception("folders failed for %s", project_id)
             try:
                 for result in ingest.process_inbox(project_id):
                     log.info("inbox %s: %s", project_id, result)

@@ -326,6 +326,33 @@ class ApiTests(Base):
         self.assertTrue(self.hook("pre-create", {**meta, "slot": "nope"})["RejectUpload"])
         self.assertTrue(self.hook("pre-create", {**meta, "sha256": "xyz"})["RejectUpload"])
 
+    def test_tusd_pre_create_accepts_argon_session(self):
+        from http.server import BaseHTTPRequestHandler
+
+        class FakeApi(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):  # noqa: N802
+                ok = self.path == "/api/apps/app1/entities/User/me" and self.headers.get("Authorization") == "Bearer sess-ok"
+                body = json.dumps({"email": "ana@oxido.tv", "role": "user"} if ok else {"error": "no"}).encode()
+                self.send_response(200 if ok else 401)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        api = ThreadingHTTPServer(("127.0.0.1", 0), FakeApi)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.shutdown)
+        self.config.argon_local_api = f"http://127.0.0.1:{api.server_address[1]}"
+        self.config.argon_app_id = "app1"
+        meta = {"project_id": "p1", "slot": "subs", "filename": "a.srt", "sha256": "b" * 64, "operator": "someone-else"}
+        answer = self.hook("pre-create", meta, auth="Bearer sess-ok")
+        # The operator is whoever owns the session, whatever the browser sent.
+        self.assertEqual(answer["ChangeFileInfo"]["MetaData"]["operator"], "ana@oxido.tv")
+        self.assertTrue(self.hook("pre-create", meta, auth="Bearer sess-bad")["RejectUpload"])
+        self.assertTrue(self.hook("pre-create", meta, auth="")["RejectUpload"])
+
     def test_tusd_post_finish_ingests(self):
         data = b"wav-data"
         path = self.upload("u1", data)

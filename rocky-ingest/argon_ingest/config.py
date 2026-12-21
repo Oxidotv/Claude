@@ -24,6 +24,10 @@ class Config:
     inbox_poll_seconds: int = 60
     # Mapa server_folder -> project_id cuando no se puede pedir a ArGON (pruebas/offline).
     request_timeout: int = 60
+    # API local de ArGON en Rocky (argon-api): valida la sesión de quien sube desde el navegador
+    # o desde la app de Mac. Vacío = solo se acepta el token de ingesta.
+    argon_local_api: str = ""
+    argon_app_id: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -38,4 +42,6 @@ class Config:
             inbox_settle_seconds=int(env("ARGON_INBOX_SETTLE", "120")),
             inbox_poll_seconds=int(env("ARGON_INBOX_POLL", "60")),
             request_timeout=int(env("ARGON_REQUEST_TIMEOUT", "60")),
+            argon_local_api=env("ARGON_LOCAL_API", "").rstrip("/"),
+            argon_app_id=env("ARGON_APP_ID", ""),
         )
