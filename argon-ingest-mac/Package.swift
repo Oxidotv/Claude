@@ -8,6 +8,8 @@ let package = Package(
     platforms: [.macOS(.v13)],
     products: [
         .executable(name: "ArgonIngest", targets: ["ArgonIngest"]),
+        // ArGON para macOS: todo ArGON en su ventana (Rocky, red local). Fase 2: Ingest nativo.
+        .executable(name: "ArgonApp", targets: ["ArgonApp"]),
         .library(name: "ArgonIngestCore", targets: ["ArgonIngestCore"]),
     ],
     targets: [
@@ -15,6 +17,7 @@ let package = Package(
         .target(name: "ArgonIngestCore"),
         // Interfaz SwiftUI.
         .executableTarget(name: "ArgonIngest", dependencies: ["ArgonIngestCore"]),
+        .executableTarget(name: "ArgonApp", dependencies: ["ArgonIngestCore"]),
         .testTarget(name: "ArgonIngestCoreTests", dependencies: ["ArgonIngestCore"]),
     ]
 )
