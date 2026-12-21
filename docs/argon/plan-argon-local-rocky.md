@@ -1,0 +1,132 @@
+# ArGON Local · Plan de migración de Base44 a Rocky, con la ingesta integrada
+
+*Borrador v0.1 · 2026-12-21*
+
+## 1. Decisión
+
+ArGON deja Base44 y pasa a ser una **app web instalada en Rocky**. Se usa desde el navegador
+de cualquier Mac de la red de OXIDO y, desde fuera, solo por VPN. La **ingesta** deja de ser un
+servicio aparte que habla con la nube: forma parte del mismo sistema y escribe directamente en
+la misma base de datos.
+
+Motivos:
+- **Nada en la nube:** hoy los archivos ya están en Rocky, pero los metadatos (derechos y
+  contratos, inventario de cintas, paquetes CPP, historial) viven en Base44.
+- **Preservación:** el catálogo del archivo no puede depender de que un servicio externo siga
+  existiendo, con el mismo precio y las mismas reglas.
+- **Un solo sistema:** ingesta, fixity, CPP y QC trabajan sobre los discos y la base de datos
+  locales, sin consultar a la nube cada pocos segundos.
+- **Se aprovecha lo que existe:** las pantallas (React) y las funciones (TypeScript para Deno)
+  se mantienen; se sustituye solo la capa que hoy da Base44.
+
+No se hace una app nativa de macOS para ArGON: haría falta el mismo servidor en Rocky, habría
+que reescribir todo en Swift e instalar y firmar la app en cada Mac. **ArGON Ingest para Mac se
+mantiene** como herramienta opcional para másters grandes (ver §5).
+
+## 2. Qué hay hoy en Base44 (medido el 2026-12-21)
+
+| Parte | Tamaño |
+|---|---|
+| Entidades (tablas) | 23: CastMember, CcslProject, CcslShot, CcslVersion, CppEvent, CppPackage, CreditCard, DeleteJob, DeliveryProfile, DialogueSpeaker, FormatRisk, InventoryItem, InventoryMovement, MusicCue, MusicSourceDoc, ProjectFile, RightsRecord, StorageSite, SubtitleTrack, User, Work, WorkVersion, WorkerJob |
+| Funciones de backend | 34 (Deno/TypeScript, ~4 900 líneas) |
+| Frontend | 50 rutas, ~33 000 líneas (React 19 + TanStack) |
+| Servicios de Base44 que usamos | Usuarios y login, base de datos con reglas de acceso (RLS), funciones, y 2 subidas de archivos a su nube (SRT y PDF de cue sheets) |
+
+## 3. Arquitectura en Rocky
+
+```
+ Mac (navegador) ──HTTPS LAN──► Caddy (argon.oxido.local, certificado interno)
+                                   ├─ /           app web (build estático de React)
+                                   ├─ /api        argon-api (Deno): entidades, funciones, login
+                                   ├─ /files      lectura de archivos del proyecto (solo LAN)
+                                   └─ /upload     tusd (subidas reanudables)
+                                          │
+                     PostgreSQL ◄─────────┤
+                     (datos de ArGON)     │
+                                          ▼
+                     argon-workers: ingesta (rocky-ingest), fixity, CPP,
+                     thumbnails/visión/transcripción, QC
+                                          │
+                     /mnt/media/<proyecto>/  (00-INBOX … 99-CPP, MANIFEST.json)
+```
+
+- Todo corre en contenedores **Podman** (nativo en Rocky Linux), con un `compose` versionado
+  en este repositorio.
+- **Cola de trabajos en PostgreSQL** (tabla `WorkerJob` + `LISTEN/NOTIFY`): los workers dejan
+  de consultar por HTTP con la clave del worker. Desaparecen `workerPull`, `workerProgress`,
+  `workerFinish`, `workerShotUpdates`, `ingestProjects`, `ingestManifest` e `ingestReport` como
+  puertas de entrada desde fuera; su lógica pasa a ser código interno.
+- **Ninguna salida a Internet** necesaria para funcionar.
+
+## 4. Cómo se migra el código sin reescribirlo
+
+**Capa de compatibilidad (`@argon/client`)**: una librería con la misma forma que el SDK de
+Base44, `entities.X.list / filter / get / create / update / delete / bulkCreate / bulkUpdate /
+deleteMany`, `functions.invoke`, `auth.me` y `asServiceRole`. Las pantallas y las funciones
+cambian solo la línea del import.
+
+| Pieza | Cómo |
+|---|---|
+| **Entidades** | Una tabla por entidad: `id`, `created_date`, `updated_date`, `created_by`, `data jsonb`, más columnas indexadas para lo que se filtra mucho (`project_id`, `version_id`, `status`). Los `.jsonc` actuales se usan como esquema y se validan al guardar |
+| **Reglas de acceso (RLS)** | La API aplica las mismas reglas que declaran los `.jsonc` (p. ej. Rights solo admins, "Solo admins editan"). Pruebas automáticas que comparan, entidad por entidad, lo que puede hacer un admin y un usuario |
+| **Funciones** | Las 34 se cargan en argon-api con el mismo `entry.ts`; `createClientFromRequest` devuelve la capa de compatibilidad |
+| **Login** | Usuarios locales con contraseña (argon2id) + **MFA obligatorio** (TOTP); roles admin y user, como hoy. Sesión en cookie segura |
+| **Subidas a la nube** | `UploadPrivateFile` / `CreateFileSignedUrl` desaparecen: SRT y PDF se guardan en la carpeta del proyecto (`04-SUBS`, `05-DOCS`) |
+
+## 5. Ingesta integrada
+
+| Quién | Cómo envía | Qué pasa |
+|---|---|---|
+| Operador, archivos normales (subtítulos, docs, EDL, audio) | **Desde ArGON en el navegador:** en el packing list del proyecto, arrastra los archivos a su casilla | Subida reanudable (tus) a Rocky → Rocky calcula SHA‑256 → archivo en su carpeta → `ProjectFile` recibido → QC |
+| Operador, másters de cientos de GB | **ArGON Ingest (Mac)**, que ya existe: calcula el SHA‑256 en el Mac y Rocky lo comprueba | Igual, con verificación de extremo a extremo |
+| Copia directa por red (SMB) | El operador copia a `00-INBOX/<proyecto>/` | El vigilante de la bandeja lo detecta, calcula el hash y lo propone para su casilla |
+| Externos (clientes, socio USA) | Media Shuttle / Signiant → `00-INBOX` | Igual que SMB. Sin VPN para externos |
+
+Lo que gana la ingesta al estar dentro:
+- Los importadores (EDL, créditos, cast, cue sheets, SRT) leen el **original ya guardado** en
+  Rocky y lo dejan enlazado; no se pierde ningún archivo.
+- Las rutas (`media_proxy_path`, `audio_path`, `cast_sheet_path`) se rellenan solas al recibir.
+- El packing list, la fixity, el inventario y el paquete CPP leen la misma tabla `ProjectFile`.
+
+## 6. Datos: exportación desde Base44
+
+1. Exportar las 23 entidades (con su `id`, fechas y autor originales) a JSON, en Rocky.
+2. Descargar los archivos que hoy están en la nube de Base44 (SRT y PDF de cue sheets) a la
+   carpeta de su proyecto y actualizar las referencias.
+3. Importar en PostgreSQL y **comprobar**: número de registros por entidad, y una suma de
+   control del contenido de cada uno.
+4. Usuarios: se crean de nuevo en local (las contraseñas de Base44 no se pueden exportar); cada
+   persona activa su MFA en el primer login.
+
+## 7. Seguridad y copias
+
+- Acceso solo desde la LAN de OXIDO; desde fuera, **WireGuard** solo para personal de OXIDO.
+- **Copia de la base de datos:** `pg_dump` cada noche en Rocky + copia a la segunda ubicación
+  + en LTO con el resto del archivo. **Prueba de restauración** mensual.
+- **SAI** en Rocky y apagado limpio de PostgreSQL al cortarse la luz.
+- La propia base de datos de ArGON se trata como parte del archivo: entra en el registro de
+  Obsolescence y Storage.
+
+## 8. Fases
+
+| Fase | Qué | Resultado |
+|---|---|---|
+| **0. Preparar Rocky** | Revisar sistema, discos, red, Podman; nombre `argon.oxido.local`; certificado interno | Rocky listo para servir ArGON |
+| **1. Base** | PostgreSQL + argon-api + capa de compatibilidad + login con MFA; importar una copia de los datos | ArGON local funcionando **en paralelo** con Base44, solo lectura |
+| **2. Funciones** | Las 34 funciones + pruebas de RLS | ArGON local completo para probar con datos reales |
+| **3. Ingesta** | rocky-ingest dentro del sistema; subida desde el navegador; packing list y lecturas desde Rocky | Ingesta integrada |
+| **4. Workers** | Cola en PostgreSQL; CPP, fixity, visión, transcripción, QC apuntando a local | Sin clave del worker ni consultas a la nube |
+| **5. Cambio** | Congelar Base44 (solo lectura), exportación final, importar, verificar, cambiar | ArGON en Rocky en producción |
+| **6. Cierre de Base44** | 30 días en solo lectura como respaldo; exportación final archivada; baja | Nada en la nube |
+
+Hasta la fase 5, Base44 sigue siendo el sistema de trabajo; no se pierde nada si una fase se
+retrasa.
+
+## 9. Pendiente de decidir
+
+- **¿Usa ArGON alguien de fuera de OXIDO?** (clientes que revisan versiones, proyecciones o
+  reportes CCSL). Si sí: esa parte se publica aparte, sin dar acceso a la red interna.
+- **Datos de Rocky:** versión de Rocky Linux, CPU, RAM, discos y espacio libre, si ya tiene
+  Podman/Docker, y cómo se accede (SSH desde un Mac de la oficina).
+- **Acceso para el desarrollo:** desde la nube no se llega a `192.168.2.2`. Hace falta un Mac
+  de la oficina que comparta una carpeta con la sesión (Remote Control) y, desde ahí, SSH a Rocky.
