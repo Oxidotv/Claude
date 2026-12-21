@@ -5,8 +5,14 @@ import { ruleAllows, signToken, verifyToken } from "./auth.ts";
 Deno.test("igualdad simple como parámetro", () => {
   const p: unknown[] = [];
   const sql = compileWhere({ project_id: "abc" }, p);
-  assertEquals(p, ["abc"]);
-  assertEquals(sql.includes("data->'project_id' = $1::jsonb"), true);
+  assertEquals(p, ['"abc"']);
+  assertEquals(sql.includes("data->'project_id' = $1::text::jsonb"), true);
+});
+
+Deno.test("booleanos y fechas viajan como texto JSON", () => {
+  const p: unknown[] = [];
+  compileWhere({ is_current: true, n: 3, at: new Date("2026-12-21T00:00:00Z") }, p);
+  assertEquals(p, ["true", "3", '"2026-12-21T00:00:00.000Z"']);
 });
 
 Deno.test("$in, $or y campos anidados", () => {

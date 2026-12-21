@@ -16,10 +16,11 @@ export function fieldPath(field: string): string {
   return "data" + parts.map((p) => `->'${p}'`).join("");
 }
 
-// El driver (postgres.js) ya serializa a JSON los parámetros de tipo jsonb: va el valor tal cual.
+// Cada valor viaja como texto JSON y se convierte en el servidor. Pasarlo tal cual no sirve:
+// postgres.js da tipo propio a booleanos y fechas (bool, timestamptz) y `bool::jsonb` falla.
 function param(params: unknown[], value: unknown): string {
-  params.push(value);
-  return `$${params.length}::jsonb`;
+  params.push(JSON.stringify(value instanceof Date ? value.toISOString() : value));
+  return `$${params.length}::text::jsonb`;
 }
 
 // Igualdad de Base44: un campo lista coincide si contiene el valor.
