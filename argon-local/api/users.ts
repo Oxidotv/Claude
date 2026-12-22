@@ -1,5 +1,6 @@
 // Cuentas de ArGON local (las corre un admin en Rocky; no hay registro abierto).
 //   add <correo> <admin|user> "<Nombre>"   crea la cuenta y da un enlace para poner contraseña
+//   name <correo> "<Nombre>"                cambia el nombre (sale como Operator en los reportes)
 //   link <correo>                           enlace nuevo (olvidó la contraseña)
 //   reset-mfa <correo>                      borra su app de autenticación: la configura al entrar
 //   disable <correo> | enable <correo>
@@ -33,13 +34,24 @@ try {
   await sql`SELECT 1 FROM app_user LIMIT 1`;
   switch (cmd) {
     case "add": {
-      const [role, name = ""] = rest;
+      const [role, rawName = ""] = rest;
+      const name = rawName.trim();
       if (!EMAIL.test(email ?? "")) throw new Error("Correo no válido");
       if (role !== "admin" && role !== "user") throw new Error("Rol: admin o user");
+      // El nombre firma los reportes (Operator): sin él saldría el correo.
+      if (!name) throw new Error('Falta el nombre: add <correo> <admin|user> "<Nombre Apellido>"');
       const id = newId();
       await sql`INSERT INTO app_user (id, email, full_name, role) VALUES (${id}, ${email.toLowerCase()}, ${name}, ${role})`;
       console.log(`Cuenta creada: ${email} (${role})`);
       await link(id);
+      break;
+    }
+    case "name": {
+      const name = rest.join(" ").trim();
+      if (!name) throw new Error('Uso: name <correo> "<Nombre Apellido>"');
+      const u = await find(email ?? "");
+      await sql`UPDATE app_user SET full_name = ${name}, updated_date = now() WHERE id = ${u.id}`;
+      console.log(`Nombre de ${u.email}: ${name}`);
       break;
     }
     case "link":
@@ -59,10 +71,10 @@ try {
       break;
     }
     case "list": {
-      const rows = await sql`SELECT email, role, disabled, password_hash IS NOT NULL AS pw,
+      const rows = await sql`SELECT email, full_name, role, disabled, password_hash IS NOT NULL AS pw,
                              totp_secret IS NOT NULL AS mfa, last_login FROM app_user ORDER BY email`;
       for (const r of rows) {
-        console.log(`${r.email.padEnd(32)} ${r.role.padEnd(5)} contraseña:${r.pw ? "sí" : "no"} mfa:${r.mfa ? "sí" : "no"}` +
+        console.log(`${r.email.padEnd(32)} ${(r.full_name || "(sin nombre)").padEnd(24)} ${r.role.padEnd(5)} contraseña:${r.pw ? "sí" : "no"} mfa:${r.mfa ? "sí" : "no"}` +
           `${r.disabled ? " DESACTIVADA" : ""} último acceso: ${r.last_login?.toISOString() ?? "-"}`);
       }
       break;
